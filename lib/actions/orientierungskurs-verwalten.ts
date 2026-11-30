@@ -3,14 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCourseOperator } from "@/lib/orientierungskurs/access";
-import { courseSiteOrigin, newOnlineMeetingUrl } from "@/lib/orientierungskurs/config";
+import { courseSiteOrigin, createCourseVideoMeeting } from "@/lib/orientierungskurs/config";
 import { notifyCourseTeamOfBooking, sendParticipantConfirmation } from "@/lib/orientierungskurs/email";
 import {
   availableCourseTimes, COURSE_PARTICIPANT_LIMIT, COURSE_TIMES, courseMonthDates, earliestCourseDate,
   isCourseWorkday, startsInFuture, validCourseDate, validCourseMonth,
 } from "@/lib/orientierungskurs/slots";
 import {
-  cancelCourse, findDashboardBooking, loadCourseMonth, moveCourse, sendCourseMailOnce, updateCourse, type Booking, type Participant,
+  cancelCourse, findDashboardBooking, loadCourseMonth, moveCourse, sendCourseMailOnce,
+  syncManagedCourseMeeting, updateCourse, type Booking, type Participant,
 } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 import { courseBookingSchema, type CourseBookingInput } from "@/lib/validations/orientierungskurs";
@@ -33,12 +34,20 @@ const errors = {
   stale: "Die Kursdaten wurden zwischenzeitlich geändert. Bitte laden Sie die Seite neu.",
   closed: "Bitte wählen Sie einen künftigen Werktag, an dem kein Feiertag ist.",
   taken: "Diese Uhrzeit ist belegt oder lässt weniger als eine Stunde Pause zu einem anderen Kurs.",
-  online: "Ein Wechsel zu Online ist möglich, sobald ein Videodienst eingerichtet ist.",
+  online: "Das Online-Meeting konnte nicht eingerichtet werden. Prüfen Sie die Teams-Verbindung und versuchen Sie es erneut.",
 };
 
 function refreshCourseDashboards() {
   revalidatePath("/partner/pflegekurse");
   revalidatePath("/partner/admin/pflegekurse");
+}
+
+async function finishCourseChange(
+  client: NonNullable<ReturnType<typeof createSupabaseServiceRoleClient>>, id: string, message: string,
+): Promise<CourseChangeResult> {
+  const synced = await syncManagedCourseMeeting(client, id);
+  refreshCourseDashboards();
+  return { ok: true, message: synced ? message : message + " Der Teams-Abgleich steht noch aus." };
 }
 
 export async function editOrientationCourse(input: CourseBookingInput, revision: number): Promise<CourseChangeResult> {
@@ -50,8 +59,7 @@ export async function editOrientationCourse(input: CourseBookingInput, revision:
   if (!client) return { ok: false, message: errors.storage };
   const error = await updateCourse(client, parsed.data, revision);
   if (error) return { ok: false, message: errors[error] };
-  refreshCourseDashboards();
-  return { ok: true, message: "Kurs gespeichert." };
+  return finishCourseChange(client, parsed.data.id, "Kurs gespeichert.");
 }
 
 export async function archiveOrientationCourse(input: { id: string; revision: number }): Promise<CourseChangeResult> {
@@ -62,8 +70,7 @@ export async function archiveOrientationCourse(input: { id: string; revision: nu
   if (!client) return { ok: false, message: errors.storage };
   const error = await cancelCourse(client, parsed.data.id, parsed.data.revision);
   if (error) return { ok: false, message: errors[error] };
-  refreshCourseDashboards();
-  return { ok: true, message: "Kurs gelöscht und im Archiv gespeichert." };
+  return finishCourseChange(client, parsed.data.id, "Kurs gelöscht und im Archiv gespeichert.");
 }
 
 export async function getCourseRescheduleAvailability(id: string, month: string): Promise<
@@ -96,8 +103,17 @@ export async function rescheduleOrientationCourse(input: { id: string; revision:
   if (!client) return { ok: false, message: errors.storage };
   const error = await moveCourse(client, id, revision, date, time);
   if (error) return { ok: false, message: error === "same" ? "Bitte wählen Sie einen anderen Termin." : errors[error] };
+  return finishCourseChange(client, id, "Der Termin wurde verschoben.");
+}
+
+export async function retryOrientationCourseTeamsSync(id: string): Promise<CourseChangeResult> {
+  if (!(await getCourseOperator())) return { ok: false, message: "Sie haben keine Berechtigung, Kurse abzugleichen." };
+  const client = createSupabaseServiceRoleClient();
+  if (!client || !z.string().uuid().safeParse(id).success) return { ok: false, message: errors.storage };
+  const synced = await syncManagedCourseMeeting(client, id);
   refreshCourseDashboards();
-  return { ok: true, message: "Der Termin wurde verschoben." };
+  return synced ? { ok: true, message: "Der Teams-Abgleich ist abgeschlossen." }
+    : { ok: false, message: "Der Teams-Abgleich steht noch aus. Bitte versuchen Sie es erneut." };
 }
 
 export async function splitOrientationCourse(input: z.input<typeof splitInput>): Promise<CourseChangeResult> {
@@ -108,10 +124,22 @@ export async function splitOrientationCourse(input: z.input<typeof splitInput>):
   if (!isCourseWorkday(date) || !startsInFuture(date, time)) return { ok: false, message: errors.closed };
   const client = createSupabaseServiceRoleClient();
   if (!client) return { ok: false, message: errors.storage };
-  const { error } = await client.rpc("orientierungskurs_split", {
+  const [source, existing] = await Promise.all([
+    findDashboardBooking(client, sourceId), findDashboardBooking(client, followupId),
+  ]);
+  if (source === undefined || existing === undefined) return { ok: false, message: errors.storage };
+  if (!source || source.cancelled_at) return { ok: false, message: "Der Ausgangskurs ist nicht mehr verfügbar." };
+  const meeting = !existing && source.format === "online" ? await createCourseVideoMeeting(followupId, date, time) : null;
+  if (!existing && source.format === "online" && !meeting) return { ok: false, message: errors.online };
+  const splitArgs = {
     source_id: sourceId, followup_id: followupId, new_day: date, new_time: time,
-    new_meeting_url: newOnlineMeetingUrl(), selected_ids: participantIds,
-  });
+    new_meeting_url: meeting?.url ?? existing?.meeting_url ?? null, selected_ids: participantIds,
+  };
+  const { error } = meeting?.teams
+    ? await client.rpc("orientierungskurs_split_with_teams", {
+        ...splitArgs, new_teams_meeting_id: meeting.teams.meetingId, new_teams_organizer_id: meeting.teams.organizerId,
+      })
+    : await client.rpc("orientierungskurs_split", splitArgs);
   if (error) {
     if (error.code === "23P01") return { ok: false, message: errors.taken };
     if (error.code === "22023") return { ok: false, message: "Kurs oder Warteliste wurden inzwischen geändert. Laden Sie die Seite neu." };

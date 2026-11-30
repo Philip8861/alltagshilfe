@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createCourseTeamsMeeting, teamsCourseBookingAvailable, type TeamsMeeting } from "./teams";
 
 export const BOOKING_PATH = "/orientierungskurs";
 export const INFO_APPOINTMENT_PATH = "/orientierungskurs/infogespraech";
@@ -29,13 +30,31 @@ export function courseSiteOrigin(): string | null {
   }
 }
 
-export function newOnlineMeetingUrl(): string | null {
+function onlineMeetingTemplateUrl(courseId: string): string | null {
   const template = process.env.ORIENTIERUNGSKURS_ONLINE_URL_TEMPLATE?.trim();
   if (!template?.includes("{courseId}")) return null;
   try {
-    const url = new URL(template.replaceAll("{courseId}", randomUUID()));
+    const url = new URL(template.replaceAll("{courseId}", courseId));
     return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
   } catch {
+    return null;
+  }
+}
+
+export function onlineCourseAvailable(): boolean {
+  return teamsCourseBookingAvailable() || Boolean(onlineMeetingTemplateUrl(randomUUID()));
+}
+
+export async function createCourseVideoMeeting(id: string, date: string, time: string, revision = 0) {
+  if (!teamsCourseBookingAvailable()) {
+    const url = onlineMeetingTemplateUrl(revision ? randomUUID() : id);
+    return url ? { url, teams: null } : null;
+  }
+  try {
+    const teams: TeamsMeeting = await createCourseTeamsMeeting("orientierungskurs:" + id + ":" + revision + ":" + date + ":" + time, date, time);
+    return { url: teams.url, teams };
+  } catch (error) {
+    console.error("[orientierungskurs] Teams-Meeting nicht verfügbar", error instanceof Error ? error.name : "unbekannt");
     return null;
   }
 }

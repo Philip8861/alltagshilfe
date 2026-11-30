@@ -1,19 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { courseBookingSchema, courseParticipantSchema } from "@/lib/validations/orientierungskurs";
-import { newOnlineMeetingUrl } from "./config";
+import { createCourseVideoMeeting } from "./config";
 import {
   LEGACY_ROOM_RENTAL_NET_CENTS_WITH_VAT, ROOM_RENTAL_NET_CENTS,
   type BookedRoomRental, type CourseRoomRental, type RoomRentalVatTreatment,
 } from "./room-rental";
-import { isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
+import { availableCourseTimes, isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
+import { deleteCourseTeamsMeeting, moveCourseTeamsMeeting, teamsCourseBookingAvailable } from "./teams";
 
 export const COURSE_BOOKINGS = "orientierungskurs_bookings";
 export const COURSE_PARTICIPANTS = "orientierungskurs_participants";
 export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted,cancelled_at)";
-const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at";
+const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at,teams_meeting_id,teams_organizer_id,teams_sync_pending";
 const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment,rent_net_cents";
 const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
@@ -31,6 +32,9 @@ export type Booking = CourseSlot & {
   room: string | null;
   parking: string | null;
   meeting_url: string | null;
+  teams_meeting_id: string | null;
+  teams_organizer_id: string | null;
+  teams_sync_pending: boolean;
   cancelled_at: string | null;
   split_from: string | null;
   outreach_code: string | null;
@@ -123,6 +127,42 @@ async function findBookingById(client: SupabaseClient, id: string) {
   return client.from(COURSE_BOOKINGS).select(BOOKING_FIELDS).eq("id", id).maybeSingle<Booking>();
 }
 
+function teamsLeaseAvailable(now: Date) {
+  return "teams_sync_lease_until.is.null,teams_sync_lease_until.lt." + now.toISOString();
+}
+
+// Only one request may change the remote meeting at a time. The lease can
+// expire after an interrupted request, while the pending flag remains durable.
+export async function syncManagedCourseMeeting(client: SupabaseClient, id: string): Promise<boolean> {
+  const now = new Date();
+  const lease = new Date(now.getTime() + 90_000).toISOString();
+  const { data: course, error } = await client.from(COURSE_BOOKINGS)
+    .update({ teams_sync_lease_until: lease }).eq("id", id).eq("teams_sync_pending", true)
+    .or(teamsLeaseAvailable(now)).select(BOOKING_FIELDS).maybeSingle<Booking>();
+  if (error) return false;
+  if (!course) {
+    const current = await findBookingById(client, id);
+    return !current.error && current.data?.teams_sync_pending === false;
+  }
+  const removed = course.cancelled_at !== null || course.format !== "online";
+  let synced = false;
+  try {
+    if (!course.teams_meeting_id || !course.teams_organizer_id) throw new Error("Teams-Zuordnung fehlt");
+    const meeting = { meetingId: course.teams_meeting_id, organizerId: course.teams_organizer_id };
+    if (removed) await deleteCourseTeamsMeeting(meeting);
+    else await moveCourseTeamsMeeting(meeting, course.slot_date, course.slot_time);
+    synced = true;
+  } catch (error) {
+    console.error("[orientierungskurs] Teams-Abgleich fehlgeschlagen", error instanceof Error ? error.name : "unbekannt");
+  }
+  const result = await client.from(COURSE_BOOKINGS).update({
+    teams_sync_lease_until: null, teams_sync_pending: !synced,
+    ...(synced && removed ? { teams_meeting_id: null, teams_organizer_id: null } : {}),
+  }).eq("id", id).eq("revision", course.revision).eq("teams_sync_lease_until", lease)
+    .select("id").maybeSingle();
+  return synced && !result.error && Boolean(result.data);
+}
+
 export async function findDashboardBooking(client: SupabaseClient, id: string): Promise<DashboardBooking | null | undefined> {
   const { data, error } = await client.from(COURSE_BOOKINGS)
     .select(DASHBOARD_BOOKING_FIELDS).eq("id", id)
@@ -134,7 +174,6 @@ export async function findDashboardBooking(client: SupabaseClient, id: string): 
 export async function saveCourse(
   client: SupabaseClient,
   input: BookingInput,
-  meetingUrl: string | null,
   outreachCode: string | null,
   roomRental?: CourseRoomRental,
 ): Promise<{ booking: Booking; roomRental?: BookedRoomRental } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
@@ -165,10 +204,21 @@ export async function saveCourse(
   if (saved) return saved.cancelled_at ? { error: "closed" } : savedBooking(saved);
   if (!startsInFuture(input.date, input.time)) return { error: "past" };
   if (!isCourseWorkday(input.date)) return { error: "closed" };
-  if (input.format === "online" && !meetingUrl) return { error: "online" };
+  if (input.format === "online" && teamsCourseBookingAvailable()) {
+    const month = await loadCourseMonth(client, input.date.slice(0, 7));
+    if (!month) return { error: "storage" };
+    const occupied = month.filter((slot) => slot.slot_date === input.date).map((slot) => slot.slot_time);
+    if (!availableCourseTimes(input.date, occupied).includes(input.time)) {
+      const repeated = await existing();
+      return repeated && !repeated.cancelled_at ? savedBooking(repeated) : { error: "taken" };
+    }
+  }
+  const meeting = input.format === "online" ? await createCourseVideoMeeting(input.id, input.date, input.time) : null;
+  if (input.format === "online" && !meeting) return { error: "online" };
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .insert({ id: input.id, ...fields, meeting_url: meetingUrl, outreach_code: outreachCode,
+    .insert({ id: input.id, ...fields, meeting_url: meeting?.url ?? null, outreach_code: outreachCode,
+      teams_meeting_id: meeting?.teams?.meetingId ?? null, teams_organizer_id: meeting?.teams?.organizerId ?? null,
       rent_net_cents: roomRental ? ROOM_RENTAL_NET_CENTS : null })
     .select(BOOKING_RENTAL_FIELDS).single<PrivateBooking>();
   if (!error) return savedBooking(data);
@@ -191,12 +241,21 @@ export async function updateCourse(
   if (!current || current.cancelled_at || current.revision !== revision) return "stale";
   const moved = current.slot_date !== input.date || current.slot_time.slice(0, 5) !== input.time;
   if (moved && (!isCourseWorkday(input.date) || !startsInFuture(input.date, input.time))) return "closed";
-  const meetingUrl = input.format === "online" ? current.meeting_url ?? newOnlineMeetingUrl() : null;
+  // Finish deletion of the old meeting before creating a different online meeting.
+  if (input.format === "online" && current.format !== "online" && current.teams_sync_pending) return "online";
+  const meeting = input.format === "online" && !current.meeting_url
+    ? await createCourseVideoMeeting(input.id, input.date, input.time, revision + 1)
+    : null;
+  const meetingUrl = input.format === "online" ? current.meeting_url ?? meeting?.url ?? null : null;
   if (input.format === "online" && !meetingUrl) return "online";
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .update({ ...bookingFields(input), meeting_url: meetingUrl, revision: revision + 1 })
-    .eq("id", input.id).eq("revision", revision).is("cancelled_at", null).select("id").maybeSingle();
+    .update({ ...bookingFields(input), meeting_url: meetingUrl, revision: revision + 1,
+      ...(meeting?.teams && { teams_meeting_id: meeting.teams.meetingId, teams_organizer_id: meeting.teams.organizerId }),
+      ...(current.teams_meeting_id && (moved || input.format !== "online") && { teams_sync_pending: true }),
+    })
+    .eq("id", input.id).eq("revision", revision).is("cancelled_at", null)
+    .or(teamsLeaseAvailable(new Date())).select("id").maybeSingle();
   if (error?.code === "23P01") return "taken";
   return error ? "storage" : data ? null : "stale";
 }
@@ -204,9 +263,15 @@ export async function updateCourse(
 export async function cancelCourse(
   client: SupabaseClient, id: string, revision: number,
 ): Promise<"storage" | "stale" | null> {
+  const { data: current, error: readError } = await findBookingById(client, id);
+  if (readError) return "storage";
+  if (!current || current.cancelled_at || current.revision !== revision) return "stale";
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .update({ cancelled_at: new Date().toISOString(), revision: revision + 1 })
-    .eq("id", id).eq("revision", revision).is("cancelled_at", null).select("id").maybeSingle();
+    .update({ cancelled_at: new Date().toISOString(), revision: revision + 1,
+      ...(current.teams_meeting_id && { teams_sync_pending: true }),
+    })
+    .eq("id", id).eq("revision", revision).is("cancelled_at", null)
+    .or(teamsLeaseAvailable(new Date())).select("id").maybeSingle();
   return error ? "storage" : data ? null : "stale";
 }
 
@@ -219,8 +284,11 @@ export async function moveCourse(
   if (course.slot_date === date && course.slot_time.slice(0, 5) === time) return "same";
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .update({ slot_date: date, slot_time: time + ":00", revision: revision + 1 })
-    .eq("id", id).eq("revision", revision).is("cancelled_at", null).select("id").maybeSingle();
+    .update({ slot_date: date, slot_time: time + ":00", revision: revision + 1,
+      ...(course.teams_meeting_id && { teams_sync_pending: true }),
+    })
+    .eq("id", id).eq("revision", revision).is("cancelled_at", null)
+    .or(teamsLeaseAvailable(new Date())).select("id").maybeSingle();
   if (error?.code === "23P01") return "taken";
   return error ? "storage" : data ? null : "stale";
 }

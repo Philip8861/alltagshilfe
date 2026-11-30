@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
-import { BOOKING_PATH, courseSiteOrigin, newOnlineMeetingUrl, participationUrl } from "@/lib/orientierungskurs/config";
+import { BOOKING_PATH, courseSiteOrigin, onlineCourseAvailable, participationUrl } from "@/lib/orientierungskurs/config";
+import { CourseTeamsRetry } from "./CourseTeamsRetry";
 import { infoAppointmentTimeLabel } from "@/lib/orientierungskurs/info-slots";
 import { loadInfoAppointments, type InfoAppointment } from "@/lib/orientierungskurs/info-store";
 import { loadCourseOutreach, loadSentCourseAddresses } from "@/lib/orientierungskurs/outreach";
@@ -66,7 +67,9 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
   if (course.room) items.push(["Raum", course.room]);
   if (course.parking) items.push(["Parkhinweis", course.parking]);
   if (course.meeting_url && !archived) {
-    items.push(["Online-Kurs", <a key="meeting" className={linkClass} href={course.meeting_url} target="_blank" rel="noreferrer">Videokonferenz öffnen</a>]);
+    items.push(["Online-Kurs", <a key="meeting" className={linkClass} href={course.meeting_url} target="_blank" rel="noreferrer">
+      {course.teams_meeting_id ? "Microsoft Teams öffnen" : "Videokonferenz öffnen"}
+    </a>]);
   }
   if (origin && !archived) items.push(["Teilnahme", <a key="registration" className={linkClass} href={participationUrl(origin, course.registration_code)}>Anmeldeseite öffnen</a>]);
 
@@ -81,6 +84,7 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
           {!archived && course.slot_date >= today && participants.length >= COURSE_PARTICIPANT_LIMIT && " · Ausgebucht"}
           {waitlist.length > 0 && " · Warteliste (" + waitlist.length + ")"}
           {course.split_from && " · Folgetermin"}
+          {course.teams_sync_pending && " · Teams-Abgleich offen"}
         </span>
       </summary>
       <div className="space-y-4 border-t border-[#d9e8eb] px-4 py-4">
@@ -92,6 +96,7 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
             </div>
           ))}
         </dl>
+        {course.teams_sync_pending && <CourseTeamsRetry id={course.id} />}
         <CourseParticipantList title="Bestätigte Teilnehmende" participants={participants} />
         {waitlist.length > 0 && <CourseParticipantList title="Warteliste" participants={waitlist} />}
         {cancelled.length > 0 && <CourseParticipantList title="Abgemeldete Teilnehmende" participants={cancelled} />}
@@ -174,7 +179,7 @@ async function BookedCourses({ requestedMonth, day, today, url }: {
   const month = requestedMonth ?? nearbyDate?.slice(0, 7) ?? today.slice(0, 7);
   const selected = day ? booked.filter((course) => course.slot_date === day) : booked;
   const origin = courseSiteOrigin();
-  const onlineAvailable = Boolean(newOnlineMeetingUrl());
+  const onlineAvailable = onlineCourseAvailable();
   const attendees = selected.flatMap((course) => course.orientierungskurs_participants).filter((person) => !person.cancelled_at);
   const overview = [
     [day ? "Kurse am gewählten Tag" : "Gebuchte Kurse", bookings ? selected.length : null],
@@ -269,7 +274,7 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
     const bookings = client ? await loadCourseDashboard(client, month) : null;
     const archived = bookings?.filter((course) => course.cancelled_at || course.slot_date < today);
     const origin = courseSiteOrigin();
-    const onlineAvailable = Boolean(newOnlineMeetingUrl());
+    const onlineAvailable = onlineCourseAvailable();
     content = (
       <section className={courseCard}>
         <h2 className="text-xl font-extrabold text-[#123947]">Vergangene und abgesagte Kurse</h2>

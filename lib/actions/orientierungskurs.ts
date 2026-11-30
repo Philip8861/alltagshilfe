@@ -14,7 +14,7 @@ import {
   type CourseInvitationInput, type CourseParticipantInput, type ManualCourseOutreachInput, type PublicCourseBookingInput,
 } from "@/lib/validations/orientierungskurs";
 import { getCourseOperator } from "@/lib/orientierungskurs/access";
-import { COURSE_TEAM, courseSiteOrigin, newOnlineMeetingUrl, participationUrl } from "@/lib/orientierungskurs/config";
+import { COURSE_TEAM, courseSiteOrigin, participationUrl } from "@/lib/orientierungskurs/config";
 import {
   notifyCourseTeamOfBooking, sendBookingConfirmation, sendCourseFullNotice, sendCourseTeamFullNotice, sendCourseWaitlistConfirmation,
   sendEmployerInvitation, sendParticipantConfirmation, sendShareableInvitation,
@@ -81,9 +81,9 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
     ...parsed.data, companyAddress, address: formatCoursePostalAddress(parsed.data.trainingAddress ?? parsed.data.companyAddress),
   } : { ...parsed.data, companyAddress };
   const rental = parsed.data.format === "onsite" ? parsed.data.roomRental : undefined;
-  const result = await saveCourse(client, details, details.format === "online" ? newOnlineMeetingUrl() : null, outreachCode, rental);
+  const result = await saveCourse(client, details, outreachCode, rental);
   if ("error" in result) {
-    if (result.error === "online") return { ok: false, message: "Online-Kurse sind momentan nicht buchbar." };
+    if (result.error === "online") return { ok: false, message: "Für diesen Termin konnte noch kein Online-Meeting erstellt werden. Bitte versuchen Sie es erneut." };
     if (result.error === "closed") return { ok: false, message: "Dieser Termin ist nicht buchbar. Bitte wählen Sie einen freien Werktag.", reloadCalendar: true };
     if (result.error === "storage") return { ok: false, message: UNAVAILABLE };
     return { ok: false, message: "Dieser Termin ist inzwischen belegt oder vergangen. Bitte wählen Sie einen anderen.", reloadCalendar: true };

@@ -10,17 +10,23 @@ type CalendarEvent = {
   description: string;
 };
 
-export function buildCalendarLinks({ date, time, durationMinutes, title, location, description }: CalendarEvent) {
+export function berlinEventTimes(date: string, time: string, durationMinutes: number) {
   const localStart = date + "T" + time.slice(0, 5) + ":00";
   const estimate = new Date(localStart + "Z");
-  if (!Number.isFinite(estimate.getTime())) return [];
+  if (!Number.isFinite(estimate.getTime())) return null;
 
   // Die angebotenen Startzeiten liegen nach der Zeitumstellung am frühen Morgen.
   const offset = berlinOffset.formatToParts(estimate).find((part) => part.type === "timeZoneName")?.value.slice(3);
-  if (!offset) return [];
+  if (!offset) return null;
   const start = new Date(localStart + offset);
-  if (!Number.isFinite(start.getTime())) return [];
-  const end = new Date(start.getTime() + durationMinutes * 60_000);
+  if (!Number.isFinite(start.getTime())) return null;
+  return { start, end: new Date(start.getTime() + durationMinutes * 60_000) };
+}
+
+export function buildCalendarLinks({ date, time, durationMinutes, title, location, description }: CalendarEvent) {
+  const range = berlinEventTimes(date, time, durationMinutes);
+  if (!range) return [];
+  const { start, end } = range;
   const googleDate = (value: Date) => value.toISOString().replace(/[-:]|\.\d{3}/g, "");
   const google = new URLSearchParams({
     action: "TEMPLATE",
