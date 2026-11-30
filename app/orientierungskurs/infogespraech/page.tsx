@@ -4,7 +4,7 @@ import { CoursePage } from "@/components/orientierungskurs/ui";
 import { earliestCourseDate } from "@/lib/orientierungskurs/slots";
 import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
 
-export const metadata: Metadata = { title: "Kostenloses Infogespräch zum Orientierungskurs buchen" };
+export const metadata: Metadata = { title: "Kostenloses Infogespräch · " + COURSE_TITLE };
 export const dynamic = "force-dynamic";
 
 export default function CourseInfoAppointmentPage() {
