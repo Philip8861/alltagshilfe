@@ -3,6 +3,7 @@ import {
 } from "@/lib/betrieblich-info-termin/slots";
 
 export const FIRST_COURSE_DATE = "2026-04-01";
+export const FIRST_BOOKABLE_COURSE_DATE = "2027-03-01";
 export const COURSE_PARTICIPANT_LIMIT = 10;
 export const COURSE_WAITLIST_MESSAGE = "Die zehn Kursplätze sind vergeben. Sie können sich auf die Warteliste setzen lassen.";
 const DURATION_HOURS = 2;
@@ -19,7 +20,7 @@ export const COURSE_FORMAT_LABEL = { onsite: "Vor Ort im Betrieb", online: "Onli
 
 export function earliestCourseDate(now = new Date()): string {
   const today = berlinTodayYmd(now);
-  return today < FIRST_COURSE_DATE ? FIRST_COURSE_DATE : today;
+  return today < FIRST_BOOKABLE_COURSE_DATE ? FIRST_BOOKABLE_COURSE_DATE : today;
 }
 
 export function startsInFuture(date: string, time: string, now = new Date()): boolean {
@@ -77,7 +78,7 @@ export function courseHoliday(date: string): string | undefined {
 }
 
 export function isCourseWorkday(date: string): boolean {
-  return validCourseDate(date) && !isWeekendYmd(date) && !courseHoliday(date);
+  return date >= FIRST_BOOKABLE_COURSE_DATE && validCourseDate(date) && !isWeekendYmd(date) && !courseHoliday(date);
 }
 
 export function courseMonthDates(month: string): (string | null)[] {

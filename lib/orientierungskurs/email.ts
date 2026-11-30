@@ -10,6 +10,7 @@ import {
 } from "./config";
 import { buildEmployerInvitation } from "./employer-invitation";
 import { infoAppointmentTimeLabel } from "./info-slots";
+import { ROOM_RENTAL_PRICE } from "./room-rental";
 import type { InfoAppointment } from "./info-store";
 import { COURSE_SIGNATURE_LOGO_CID, COURSE_SIGNATURE_TEXT, renderCourseNotification } from "./mail-layout";
 import { COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
@@ -98,14 +99,16 @@ function companyRows(course: Booking): EmailDetailRow[] {
   ];
 }
 
-export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: Booking, origin: string) {
+export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: Booking, origin: string, estimate?: SendInternalMailAttachment) {
   const results = await Promise.all(COURSE_TEAM.map(({ email }) =>
     sendCourseMailOnce(client, "book-team:" + course.id + ":" + email, () => sendCourseMail(client, {
       to: email,
       subject: (course.split_from ? "Folgetermin zum Orientierungskurs gebucht" : "Neuer Orientierungskurs gebucht") + " · " + course.company,
       headline: course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
       message: "Die Buchung ist in der Pflegekursverwaltung erfasst.",
-      rows: [...courseRows(course), ...venueRows(course), ...companyRows(course)],
+      rows: [...courseRows(course), ...venueRows(course), ...companyRows(course),
+        ...(estimate ? [{ label: "Raummiete laut Kostenvoranschlag", value: ROOM_RENTAL_PRICE }] : [])],
+      attachments: estimate ? [estimate] : undefined,
       link: {
         href: new URL("/partner/pflegekurse?bereich=kurse&month=" + course.slot_date.slice(0, 7) +
           "&day=" + course.slot_date + "#kurs-" + course.registration_code, origin).href,
@@ -153,7 +156,7 @@ function formalGreeting(salutation?: "frau" | "herr" | null, lastName?: string |
   return (salutation === "frau" ? "Sehr geehrte Frau " : "Sehr geehrter Herr ") + lastName + ",";
 }
 
-export function sendBookingConfirmation(client: SupabaseClient, course: Booking) {
+export function sendBookingConfirmation(client: SupabaseClient, course: Booking, estimate?: SendInternalMailAttachment) {
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
   return sendCourseMail(client, {
     to: course.contact_email,
@@ -161,7 +164,9 @@ export function sendBookingConfirmation(client: SupabaseClient, course: Booking)
     headline: "Ihr Orientierungskurs ist gebucht",
     message: greeting + "\n\nhiermit bestätigen wir Ihnen die Buchung Ihres kostenlosen Orientierungskurses zur Vereinbarkeit von Pflege und Beruf.",
     rows: [...courseRows(course), ...venueRows(course), ...companyRows(course)],
+    attachments: estimate ? [estimate] : undefined,
     afterRows: [
+      ...(estimate ? ["Den Kostenvoranschlag über " + ROOM_RENTAL_PRICE + " für die Raummiete finden Sie im Anhang."] : []),
       "Wie geht es weiter?",
       "In einer zweiten E-Mail erhalten Sie eine Einladung, die Sie direkt an Ihre Mitarbeitenden weiterleiten können. Die PDF im Anhang können Sie auch ausdrucken und aushängen. Interessierte melden sich über den Link oder QR-Code direkt und kostenlos an.",
       "Pro Termin stehen " + COURSE_PARTICIPANT_LIMIT + " Plätze zur Verfügung. Sobald alle Plätze vergeben sind, benachrichtigen wir Sie per E-Mail. Weitere Interessierte können sich auf die Warteliste setzen lassen.",

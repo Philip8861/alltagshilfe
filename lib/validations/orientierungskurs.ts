@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COURSE_TIMES, validCourseDate } from "@/lib/orientierungskurs/slots";
 import { INFO_APPOINTMENT_TIMES } from "@/lib/orientierungskurs/info-slots";
+import { isGermanIban, normalizeGermanIban } from "@/lib/orientierungskurs/room-rental";
 
 export const courseEmail = z.string().trim().max(254)
   .email("Bitte geben Sie eine gültige E-Mail-Adresse an.")
@@ -43,9 +44,17 @@ const publicBookingFields = bookingFields.extend({
   contactGreeting: z.object({ salutation: personalSalutation, lastName: salutationLastName }),
 });
 const optionalRoom = z.string().trim().max(100).optional();
+const roomRentalSchema = z.object({
+  iban: z.string().max(160).transform(normalizeGermanIban)
+    .refine(isGermanIban, "Bitte prüfen Sie Ihre deutsche IBAN (DE und 20 Ziffern)."),
+  bank: requiredText(120, "Bitte geben Sie das Kreditinstitut an."),
+});
 
 export const publicCourseBookingSchema = z.discriminatedUnion("format", [
-  publicBookingFields.extend({ format: z.literal("onsite"), trainingAddress: coursePostalAddress.optional(), room: optionalRoom }),
+  publicBookingFields.extend({
+    format: z.literal("onsite"), trainingAddress: coursePostalAddress.optional(), room: optionalRoom,
+    roomRental: roomRentalSchema.optional(),
+  }),
   publicBookingFields.extend({ format: z.literal("online") }),
 ]);
 
@@ -95,6 +104,7 @@ export type CourseInfoAppointmentInput = z.input<typeof courseInfoAppointmentSch
 export const courseInvitationSchema = z.object({
   email: courseEmail,
   id: z.string().uuid(),
+  resend: z.boolean().optional(),
   recipient: z.discriminatedUnion("kind", [
     z.object({
       kind: z.literal("named"),

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
+import { berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
 import { BOOKING_PATH, courseSiteOrigin, newOnlineMeetingUrl, participationUrl } from "@/lib/orientierungskurs/config";
 import { infoAppointmentTimeLabel } from "@/lib/orientierungskurs/info-slots";
 import { loadInfoAppointments, type InfoAppointment } from "@/lib/orientierungskurs/info-store";
@@ -240,7 +240,7 @@ async function ActiveCourses({ month, day, today, url }: {
 export async function CourseDashboard({ search, admin = false }: { search: CourseDashboardSearch; admin?: boolean }) {
   const tabs = admin ? sections : sections.slice(0, -1);
   const section = tabs.find((tab) => tab.id === search.bereich)?.id ?? "kurse";
-  const today = earliestCourseDate();
+  const today = berlinTodayYmd(new Date());
   const month = typeof search.month === "string" && validCourseMonth(search.month) ? search.month : today.slice(0, 7);
   const day = typeof search.day === "string" && validCourseDate(search.day) && search.day.startsWith(month) ? search.day : "";
   const root = admin ? "/partner/admin/pflegekurse" : "/partner/pflegekurse";

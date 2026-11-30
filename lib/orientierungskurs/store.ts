@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { courseBookingSchema, courseParticipantSchema } from "@/lib/validations/orientierungskurs";
 import { newOnlineMeetingUrl } from "./config";
+import type { CourseRoomRental } from "./room-rental";
 import { isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
 
 export const COURSE_BOOKINGS = "orientierungskurs_bookings";
@@ -9,6 +10,9 @@ export const COURSE_PARTICIPANTS = "orientierungskurs_participants";
 export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted)";
+const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at";
+const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank";
+const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
 export type Booking = CourseSlot & {
   id: string;
@@ -28,11 +32,13 @@ export type Booking = CourseSlot & {
   split_from: string | null;
   outreach_code: string | null;
   revision: number;
+  created_at: string;
 };
 
 export type Participant = { id: string; first_name: string; last_name: string; email: string; waitlisted: boolean };
 export type DashboardBooking = Booking & { orientierungskurs_participants: Participant[] };
 type BookingInput = z.output<typeof courseBookingSchema>;
+type PrivateBooking = Booking & { rent_iban: string | null; rent_bank: string | null };
 type CourseUpdateError = "taken" | "closed" | "online" | "storage" | "stale";
 
 export async function loadCourseMonth(client: SupabaseClient, month: string, exceptCourse?: string): Promise<CourseSlot[] | null> {
@@ -49,7 +55,7 @@ function monthEnd(month: string): string {
 
 export async function loadCourseDashboard(client: SupabaseClient, month: string): Promise<DashboardBooking[] | null> {
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .select("*," + PARTICIPANT_EMBED)
+    .select(DASHBOARD_BOOKING_FIELDS)
     .gte("slot_date", month + "-01").lte("slot_date", monthEnd(month))
     .order("slot_date").order("slot_time")
     .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
@@ -58,7 +64,7 @@ export async function loadCourseDashboard(client: SupabaseClient, month: string)
 }
 
 export async function findCourse(client: SupabaseClient, code: string): Promise<Booking | null | undefined> {
-  const { data, error } = await client.from(COURSE_BOOKINGS).select("*").eq("registration_code", code).maybeSingle();
+  const { data, error } = await client.from(COURSE_BOOKINGS).select(BOOKING_FIELDS).eq("registration_code", code).maybeSingle();
   return error ? undefined : data as Booking | null;
 }
 
@@ -91,12 +97,12 @@ function bookingFields(input: BookingInput) {
 }
 
 async function findBookingById(client: SupabaseClient, id: string) {
-  return client.from(COURSE_BOOKINGS).select("*").eq("id", id).maybeSingle<Booking>();
+  return client.from(COURSE_BOOKINGS).select(BOOKING_FIELDS).eq("id", id).maybeSingle<Booking>();
 }
 
 export async function findDashboardBooking(client: SupabaseClient, id: string): Promise<DashboardBooking | null | undefined> {
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .select("*," + PARTICIPANT_EMBED).eq("id", id)
+    .select(DASHBOARD_BOOKING_FIELDS).eq("id", id)
     .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
     .order("first_name", { referencedTable: COURSE_PARTICIPANTS }).maybeSingle<DashboardBooking>();
   return error ? undefined : data;
@@ -107,28 +113,33 @@ export async function saveCourse(
   input: BookingInput,
   meetingUrl: string | null,
   outreachCode: string | null,
-): Promise<{ booking: Booking } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
-  const fields = bookingFields(input);
+  roomRental?: CourseRoomRental,
+): Promise<{ booking: Booking; roomRental?: CourseRoomRental } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
+  const fields = { ...bookingFields(input), rent_iban: roomRental?.iban ?? null, rent_bank: roomRental?.bank ?? null };
 
-  async function existing(): Promise<Booking | null> {
-    const { data } = await findBookingById(client, input.id);
-    if (!data || !Object.entries(fields).every(([key, value]) => data[key as keyof Booking] === value)) return null;
+  async function existing(): Promise<PrivateBooking | null> {
+    const { data } = await client.from(COURSE_BOOKINGS).select(BOOKING_RENTAL_FIELDS).eq("id", input.id).maybeSingle<PrivateBooking>();
+    if (!data || !Object.entries(fields).every(([key, value]) => data[key as keyof PrivateBooking] === value)) return null;
     return data;
   }
 
+  function savedBooking({ rent_iban, rent_bank, ...booking }: PrivateBooking) {
+    return { booking, roomRental: rent_iban && rent_bank ? { iban: rent_iban, bank: rent_bank } : undefined };
+  }
+
   const saved = await existing();
-  if (saved) return saved.cancelled_at ? { error: "closed" } : { booking: saved };
+  if (saved) return saved.cancelled_at ? { error: "closed" } : savedBooking(saved);
   if (!startsInFuture(input.date, input.time)) return { error: "past" };
   if (!isCourseWorkday(input.date)) return { error: "closed" };
   if (input.format === "online" && !meetingUrl) return { error: "online" };
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .insert({ id: input.id, ...fields, meeting_url: meetingUrl, outreach_code: outreachCode }).select().single<Booking>();
-  if (!error) return { booking: data };
+    .insert({ id: input.id, ...fields, meeting_url: meetingUrl, outreach_code: outreachCode }).select(BOOKING_RENTAL_FIELDS).single<PrivateBooking>();
+  if (!error) return savedBooking(data);
   if (error.code === "23505" || error.code === "23P01") {
     const repeated = await existing();
     if (repeated?.cancelled_at) return { error: "closed" };
-    return repeated ? { booking: repeated } : { error: "taken" };
+    return repeated ? savedBooking(repeated) : { error: "taken" };
   }
   console.error("[orientierungskurs] booking", error.code);
   return { error: "storage" };

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { berlinTodayYmd } from "@/lib/betrieblich-info-termin/slots";
-import { isTransactionalSmtpConfigured } from "@/lib/email/internal-smtp";
+import { isTransactionalSmtpConfigured, type SendInternalMailAttachment } from "@/lib/email/internal-smtp";
 import { getSystemAdminSession } from "@/lib/partner/system-admin-session";
 import { rateLimitWithConfig } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/security";
@@ -20,9 +20,10 @@ import {
   sendEmployerInvitation, sendParticipantConfirmation, sendShareableInvitation,
 } from "@/lib/orientierungskurs/email";
 import {
-  courseReminderStillDue, finishCourseOutreach, finishCourseReminder, lookupOutreachCode,
+  courseReminderStillDue, finishCourseOutreach, finishCourseReminder, lookupOutreachCode, lookupSentOutreachCode,
   recordCourseOutreach, reserveCourseOutreach, reserveCourseReminder,
 } from "@/lib/orientierungskurs/outreach";
+import { createRoomRentalEstimate } from "@/lib/orientierungskurs/rental-estimate";
 import {
   COURSE_STAFF, courseParticipantCount, findCourse, loadCourseMonth, saveCourse, saveParticipant, sendCourseMailOnce,
 } from "@/lib/orientierungskurs/store";
@@ -79,7 +80,8 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   const details = parsed.data.format === "onsite" ? {
     ...parsed.data, companyAddress, address: formatCoursePostalAddress(parsed.data.trainingAddress ?? parsed.data.companyAddress),
   } : { ...parsed.data, companyAddress };
-  const result = await saveCourse(client, details, details.format === "online" ? newOnlineMeetingUrl() : null, outreachCode);
+  const rental = parsed.data.format === "onsite" ? parsed.data.roomRental : undefined;
+  const result = await saveCourse(client, details, details.format === "online" ? newOnlineMeetingUrl() : null, outreachCode, rental);
   if ("error" in result) {
     if (result.error === "online") return { ok: false, message: "Online-Kurse sind momentan nicht buchbar." };
     if (result.error === "closed") return { ok: false, message: "Dieser Termin ist nicht buchbar. Bitte wählen Sie einen freien Werktag.", reloadCalendar: true };
@@ -89,9 +91,16 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   const course = result.booking;
   refreshCourseOutreach();
   const url = participationUrl(origin, course.registration_code);
+  let estimate: SendInternalMailAttachment | undefined;
+  try {
+    if (result.roomRental) estimate = await createRoomRentalEstimate(course, result.roomRental);
+  } catch {
+    console.error("[orientierungskurs] Kostenvoranschlag konnte nicht erstellt werden");
+    return { ok: true, url, confirmationSent: false, teamNotificationSent: false, invitationSent: false };
+  }
   const [confirmationSent, teamNotificationSent] = await Promise.all([
-    sendCourseMailOnce(client, "booking:" + course.id, () => sendBookingConfirmation(client, course)),
-    notifyCourseTeamOfBooking(client, course, origin),
+    sendCourseMailOnce(client, "booking:" + course.id, () => sendBookingConfirmation(client, course, estimate)),
+    notifyCourseTeamOfBooking(client, course, origin, estimate),
   ]);
   const invitationSent = confirmationSent &&
     await sendCourseMailOnce(client, "share:" + course.id, () => sendShareableInvitation(client, course, url));
@@ -139,12 +148,12 @@ export async function registerCourseParticipant(input: CourseParticipantInput): 
   return { ok: true, status, needsMailRetry: !mailSent };
 }
 
-export async function inviteCourseEmployer(input: CourseInvitationInput): Promise<{ ok: boolean; message: string }> {
+export async function inviteCourseEmployer(input: CourseInvitationInput): Promise<{ ok: boolean; message: string; canResend?: boolean }> {
   const sender = await getCourseOperator();
   if (!sender) return { ok: false, message: "Sie haben keine Berechtigung, Kurseinladungen zu versenden." };
   const parsed = courseInvitationSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
-  const { email, recipient } = parsed.data;
+  const { email, id, recipient, resend } = parsed.data;
   if (!rateLimitWithConfig("course-invite:" + sender, 40, 15 * 60_000).success ||
     !rateLimitWithConfig("course-invite-recipient:" + email, 5, 15 * 60_000).success) {
     return { ok: false, message: RATE_MESSAGE };
@@ -154,8 +163,23 @@ export async function inviteCourseEmployer(input: CourseInvitationInput): Promis
     return { ok: false, message: "Der Einladungsversand ist noch nicht eingerichtet." };
   }
   const greeting = recipient.kind === "named" ? recipient : undefined;
+  if (resend) {
+    const code = await lookupSentOutreachCode(client, email);
+    const origin = courseSiteOrigin();
+    if (!origin || code === undefined) return { ok: false, canResend: true, message: UNAVAILABLE };
+    if (!code) return { ok: false, message: "Für diese Adresse ist noch kein bestätigter Versand hinterlegt." };
+    const delivery: { outcome?: "sent" | "failed" | "unconfirmed" } = {};
+    const sent = await sendCourseMailOnce(client, "outreach-resend:" + email + ":" + id, async () => {
+      delivery.outcome = await sendEmployerInvitation(client, email, origin, code, greeting);
+      return delivery.outcome === "sent" || delivery.outcome === "unconfirmed";
+    });
+    if (delivery.outcome === "unconfirmed") return { ok: false, message: "Der Status des erneuten Versands ist unklar. Bitte prüfen Sie den Postausgang." };
+    if (sent && !delivery.outcome) return { ok: true, message: "Dieser Versandauftrag wurde bereits verarbeitet." };
+    return sent ? { ok: true, message: "Einladung an " + email + " erneut versendet." } :
+      { ok: false, canResend: true, message: "Der erneute Versand konnte nicht bestätigt werden. Bitte versuchen Sie es erneut." };
+  }
   const reservation = await reserveCourseOutreach(client, email, sender, greeting);
-  if (reservation === "sent") return { ok: false, message: "Für diese E-Mail-Adresse ist bereits ein Versand erfasst." };
+  if (reservation === "sent") return { ok: false, canResend: true, message: "Für diese E-Mail-Adresse ist bereits ein Versand erfasst." };
   if (reservation === "pending") return { ok: false, message: "Für diese E-Mail-Adresse läuft der Versand oder der Status ist unklar. Bitte prüfen Sie das Versandprotokoll." };
   if (reservation === "storage") return { ok: false, message: "Das Versandprotokoll ist gerade nicht verfügbar." };
 

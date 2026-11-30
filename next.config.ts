@@ -73,7 +73,7 @@ function legacyHauptnavigationRedirects(): {
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
-    "/orientierungskurs": ["./node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"],
+    "/orientierungskurs": ["./node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf", "./node_modules/pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf"],
   },
   reactStrictMode: true,
   poweredByHeader: false,

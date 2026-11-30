@@ -66,6 +66,11 @@ export async function finishCourseOutreach(client: SupabaseClient, email: string
   return !error && Boolean(data);
 }
 
+export async function lookupSentOutreachCode(client: SupabaseClient, email: string): Promise<string | null | undefined> {
+  const { data, error } = await client.from(OUTREACH).select("code").eq("email", email).eq("status", "sent").maybeSingle();
+  return error ? undefined : data?.code ?? null;
+}
+
 export async function recordCourseOutreach(
   client: SupabaseClient, email: string, actor: string, note: string, sentDate?: string,
 ): Promise<"recorded" | "pending" | "sent" | "storage"> {

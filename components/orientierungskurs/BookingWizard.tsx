@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { bookOrientationCourse, getCourseAvailability } from "@/lib/actions/orientierungskurs";
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_FORMAT_LABEL, courseHoliday, courseTimeLabel, type CourseFormat } from "@/lib/orientierungskurs/slots";
+import type { CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
 import { publicCourseBookingSchema, type CoursePostalAddress, type PublicCourseBookingInput } from "@/lib/validations/orientierungskurs";
 import {
   adjacentMonth, CourseCalendar, CourseField, CourseFormPrivacy, CourseHoneypot,
   courseButton, courseCard, courseSecondary,
 } from "./ui";
+import { CourseRoomRentalFields } from "./CourseRoomRentalFields";
 
 const steps = ["Kursformat", "Tag und Zeit", "Übersicht und Buchung"];
 const defaultContact = { company: "", firstName: "", lastName: "", email: "", phone: "", room: "" };
@@ -50,6 +52,8 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
   const [companyAddress, setCompanyAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [trainingAddress, setTrainingAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [separateTrainingAddress, setSeparateTrainingAddress] = useState(false);
+  const [rentRoom, setRentRoom] = useState(false);
+  const [roomRental, setRoomRental] = useState<CourseRoomRental>({ iban: "", bank: "" });
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState<BookingSuccess>();
   const [pending, startTransition] = useTransition();
@@ -119,7 +123,10 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
     const input = {
       ...details, contactName: firstName.trim() + " " + lastName.trim(), contactGreeting: { salutation, lastName },
       date, time, format, website: String(fields.get("website") ?? ""), id: crypto.randomUUID(), outreachCode, companyAddress,
-      ...(format === "onsite" && { room, trainingAddress: separateTrainingAddress ? trainingAddress : undefined }),
+      ...(format === "onsite" && {
+        room, trainingAddress: separateTrainingAddress ? trainingAddress : undefined,
+        roomRental: rentRoom ? roomRental : undefined,
+      }),
     };
     const parsed = publicCourseBookingSchema.safeParse(input);
     if (!parsed.success) {
@@ -288,6 +295,14 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
                 </div>
                 <CourseField label="Schulungsraum (optional)" name="room" maxLength={100}
                   value={contact.room} onChange={(event) => setContact({ ...contact, room: event.target.value })} />
+                <label className="flex items-center gap-2 font-semibold">
+                  <input type="checkbox" checked={rentRoom} onChange={(event) => {
+                    setRentRoom(event.target.checked);
+                    if (!event.target.checked) setRoomRental({ iban: "", bank: "" });
+                  }} />
+                  Kursraum gebührenpflichtig vermieten
+                </label>
+                {rentRoom && <CourseRoomRentalFields value={roomRental} onChange={setRoomRental} />}
               </>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
