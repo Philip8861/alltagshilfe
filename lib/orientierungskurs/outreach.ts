@@ -40,6 +40,18 @@ export async function loadCourseOutreach(client: SupabaseClient): Promise<Course
   }
 }
 
+export async function loadSentCourseAddresses(client: SupabaseClient): Promise<string[]> {
+  const pageSize = 500;
+  const addresses: string[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client.from(OUTREACH).select("email").eq("status", "sent")
+      .order("email").range(offset, offset + pageSize - 1);
+    if (error || !data) return addresses;
+    addresses.push(...data.map(({ email }) => email));
+    if (data.length < pageSize) return addresses;
+  }
+}
+
 export async function reserveCourseOutreach(client: SupabaseClient, email: string, actor: string, greeting?: OutreachGreeting) {
   const record = {
     email, actor, status: "sending", source: "dashboard", updated_at: new Date().toISOString(),

@@ -166,7 +166,7 @@ export async function inviteCourseEmployer(input: CourseInvitationInput): Promis
   if (resend) {
     const code = await lookupSentOutreachCode(client, email);
     const origin = courseSiteOrigin();
-    if (!origin || code === undefined) return { ok: false, canResend: true, message: UNAVAILABLE };
+    if (!origin || code === undefined) return { ok: false, message: UNAVAILABLE };
     if (!code) return { ok: false, message: "Für diese Adresse ist noch kein bestätigter Versand hinterlegt." };
     const delivery: { outcome?: "sent" | "failed" | "unconfirmed" } = {};
     const sent = await sendCourseMailOnce(client, "outreach-resend:" + email + ":" + id, async () => {
@@ -176,7 +176,7 @@ export async function inviteCourseEmployer(input: CourseInvitationInput): Promis
     if (delivery.outcome === "unconfirmed") return { ok: false, message: "Der Status des erneuten Versands ist unklar. Bitte prüfen Sie den Postausgang." };
     if (sent && !delivery.outcome) return { ok: true, message: "Dieser Versandauftrag wurde bereits verarbeitet." };
     return sent ? { ok: true, message: "Einladung an " + email + " erneut versendet." } :
-      { ok: false, canResend: true, message: "Der erneute Versand konnte nicht bestätigt werden. Bitte versuchen Sie es erneut." };
+      { ok: false, message: "Der erneute Versand konnte nicht bestätigt werden. Bitte versuchen Sie es erneut." };
   }
   const reservation = await reserveCourseOutreach(client, email, sender, greeting);
   if (reservation === "sent") return { ok: false, canResend: true, message: "Für diese E-Mail-Adresse ist bereits ein Versand erfasst." };

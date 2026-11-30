@@ -4,7 +4,7 @@ import { berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "
 import { BOOKING_PATH, courseSiteOrigin, newOnlineMeetingUrl, participationUrl } from "@/lib/orientierungskurs/config";
 import { infoAppointmentTimeLabel } from "@/lib/orientierungskurs/info-slots";
 import { loadInfoAppointments, type InfoAppointment } from "@/lib/orientierungskurs/info-store";
-import { loadCourseOutreach } from "@/lib/orientierungskurs/outreach";
+import { loadCourseOutreach, loadSentCourseAddresses } from "@/lib/orientierungskurs/outreach";
 import {
   COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, FIRST_COURSE_DATE,
   courseHoliday, courseTimeLabel, earliestCourseDate, validCourseDate, validCourseMonth,
@@ -252,10 +252,10 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
   const client = createSupabaseServiceRoleClient();
   let content: ReactNode;
   if (section === "versand") {
-    const outreach = client ? await loadCourseOutreach(client) : null;
+    const sentAddresses = client ? await loadSentCourseAddresses(client) : [];
     content = (
       <>
-        <InviteEmployerForm sentAddresses={outreach?.filter((entry) => entry.status === "sent").map((entry) => entry.email) ?? []} />
+        <InviteEmployerForm sentAddresses={sentAddresses} />
         <Link id="versandprotokoll" className={courseSecondary} href={url("status")}>Zum Kurs Status</Link>
       </>
     );
