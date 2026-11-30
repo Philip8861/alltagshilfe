@@ -5,12 +5,13 @@ import { z } from "zod";
 import { getCourseOperator } from "@/lib/orientierungskurs/access";
 import { courseSiteOrigin, createCourseVideoMeeting } from "@/lib/orientierungskurs/config";
 import { notifyCourseTeamOfBooking, sendParticipantConfirmation } from "@/lib/orientierungskurs/email";
+import { deliverOnlineCourseInvitations, deliverOnlineInvitationIfDue } from "@/lib/orientierungskurs/online-invitations";
 import {
   availableCourseTimes, COURSE_PARTICIPANT_LIMIT, COURSE_TIMES, courseMonthDates, earliestCourseDate,
   isCourseWorkday, startsInFuture, validCourseDate, validCourseMonth,
 } from "@/lib/orientierungskurs/slots";
 import {
-  cancelCourse, findDashboardBooking, loadCourseMonth, moveCourse, sendCourseMailOnce,
+  COURSE_BOOKINGS, cancelCourse, findDashboardBooking, loadCourseMonth, moveCourse, sendCourseMailOnce,
   syncManagedCourseMeeting, updateCourse, type Booking, type Participant,
 } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
@@ -116,6 +117,47 @@ export async function retryOrientationCourseTeamsSync(id: string): Promise<Cours
     : { ok: false, message: "Der Teams-Abgleich steht noch aus. Bitte versuchen Sie es erneut." };
 }
 
+const meetingLinkInput = identity.extend({
+  url: z.string().trim().max(2000).transform((value, context) => {
+    try {
+      const url = new URL(value);
+      if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+    } catch {
+      // Fall through to the field-specific message.
+    }
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Bitte geben Sie einen vollständigen HTTPS-Meeting-Link ein." });
+    return z.NEVER;
+  }),
+});
+
+export async function saveOrientationCourseMeetingLink(input: z.input<typeof meetingLinkInput>): Promise<CourseChangeResult> {
+  if (!(await getCourseOperator())) return { ok: false, message: "Sie haben keine Berechtigung, Meeting-Links zu bearbeiten." };
+  const parsed = meetingLinkInput.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
+  const { id, revision, url } = parsed.data;
+  const client = createSupabaseServiceRoleClient();
+  if (!client) return { ok: false, message: errors.storage };
+  let course = await findDashboardBooking(client, id);
+  if (course === undefined) return { ok: false, message: errors.storage };
+  if (!course || course.cancelled_at || course.revision !== revision || course.format !== "online" ||
+    course.teams_meeting_id || course.teams_sync_pending || !startsInFuture(course.slot_date, course.slot_time)) {
+    return { ok: false, message: "Dieser Kurs wurde geändert oder kann nicht mehr bearbeitet werden. Bitte laden Sie die Seite neu." };
+  }
+  if (course.meeting_url !== url) {
+    const { data, error } = await client.from(COURSE_BOOKINGS)
+      .update({ meeting_url: url, revision: revision + 1 }).eq("id", id).eq("revision", revision)
+      .eq("format", "online").is("cancelled_at", null).is("teams_meeting_id", null).select("id").maybeSingle();
+    if (error || !data) return { ok: false, message: error ? errors.storage : errors.stale };
+    refreshCourseDashboards();
+    course = await findDashboardBooking(client, id);
+    if (!course) return { ok: true, message: "Link gespeichert. Der Versand konnte noch nicht bestätigt werden." };
+  }
+  const delivery = await deliverOnlineCourseInvitations(client, course);
+  return { ok: true, message: delivery === "sent" ? "Meeting-Link gespeichert. Die Einladungen sind versendet."
+    : delivery === "failed" ? "Meeting-Link gespeichert. Offene Einladungen werden beim nächsten Versandlauf erneut versucht."
+    : "Meeting-Link gespeichert. Die Einladungen sind für den angegebenen Versandtermin eingeplant." };
+}
+
 export async function splitOrientationCourse(input: z.input<typeof splitInput>): Promise<CourseChangeResult> {
   if (!(await getCourseOperator())) return { ok: false, message: "Sie haben keine Berechtigung, Folgetermine anzulegen." };
   const parsed = splitInput.safeParse(input);
@@ -130,7 +172,6 @@ export async function splitOrientationCourse(input: z.input<typeof splitInput>):
   if (source === undefined || existing === undefined) return { ok: false, message: errors.storage };
   if (!source || source.cancelled_at) return { ok: false, message: "Der Ausgangskurs ist nicht mehr verfügbar." };
   const meeting = !existing && source.format === "online" ? await createCourseVideoMeeting(followupId, date, time) : null;
-  if (!existing && source.format === "online" && !meeting) return { ok: false, message: errors.online };
   const splitArgs = {
     source_id: sourceId, followup_id: followupId, new_day: date, new_time: time,
     new_meeting_url: meeting?.url ?? existing?.meeting_url ?? null, selected_ids: participantIds,
@@ -143,7 +184,7 @@ export async function splitOrientationCourse(input: z.input<typeof splitInput>):
   if (error) {
     if (error.code === "23P01") return { ok: false, message: errors.taken };
     if (error.code === "22023") return { ok: false, message: "Kurs oder Warteliste wurden inzwischen geändert. Laden Sie die Seite neu." };
-    if (error.code === "23514") return { ok: false, message: "Bitte prüfen Sie den Termin und die Konfiguration für Online-Kurse." };
+    if (error.code === "23514") return { ok: false, message: "Bitte prüfen Sie den Termin." };
     console.error("[orientierungskurs] follow-up", error.code);
     return { ok: false, message: "Der Folgetermin konnte gerade nicht bestätigt werden. Versuchen Sie es erneut." };
   }
@@ -161,8 +202,11 @@ async function deliverFollowupConfirmations(
 ) {
   const origin = courseSiteOrigin();
   const results = await Promise.all([
-    ...participants.map((person) => sendCourseMailOnce(client, "participant:" + person.id,
-      () => sendParticipantConfirmation(client, course, person.email, person.first_name, person.id))),
+    ...participants.map(async (person) => {
+      const confirmed = await sendCourseMailOnce(client, "participant:" + person.id,
+        () => sendParticipantConfirmation(client, course, person.email, person.first_name, person.id));
+      return confirmed && await deliverOnlineInvitationIfDue(client, course, person.email);
+    }),
     origin ? notifyCourseTeamOfBooking(client, course, origin) : false,
   ]);
   return results.every(Boolean);

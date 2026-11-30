@@ -62,7 +62,7 @@ export async function createCourseFlyer(
 
   if (course.format === "online") {
     for (const field of [
-      { label: "Ort", value: "Online (Zugang per E-Mail nach der Anmeldung)", x: 50, width: 283 },
+      { label: "Ort", value: "Online (Zugangslink per E-Mail drei Tage vorher)", x: 50, width: 283 },
       { label: "Teilnahmeformat", value: "Online", x: 347, width: 198.3 },
     ]) {
       page.drawText(field.label, { x: field.x, y: 250.6, size: 9.3, font: bold, color: labelColor });

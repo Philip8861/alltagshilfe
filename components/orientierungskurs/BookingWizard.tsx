@@ -44,8 +44,8 @@ function AddressFields({ legend, prefix, address, onChange, field }: {
   );
 }
 
-export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
-  earliestDate: string; onlineAvailable: boolean; outreachCode?: string;
+export function BookingWizard({ earliestDate, outreachCode }: {
+  earliestDate: string; outreachCode?: string;
 }) {
   const [step, setStep] = useState(0);
   const [format, setFormat] = useState<CourseFormat | null>(null);
@@ -203,11 +203,11 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
             {(["onsite", "online"] as const).map((option) => (
               <label key={option} className="flex min-h-24 items-start gap-3 rounded-xl border border-[#bdd4db] p-4 has-[:checked]:border-[#0F4F68] has-[:checked]:bg-[#eaf5f7] has-[:disabled]:opacity-60">
                 <input type="radio" name="format" value={option} checked={format === option}
-                  disabled={option === "online" && !onlineAvailable} onChange={() => setFormat(option)} className="mt-1 h-4 w-4 accent-[#0F4F68]" />
+                    onChange={() => setFormat(option)} className="mt-1 h-4 w-4 accent-[#0F4F68]" />
                 <span>
                   <strong className="block text-[#123947]">{COURSE_FORMAT_LABEL[option]}</strong>
                   <span className="text-sm text-slate-700">{option === "onsite" ? "Empfohlen · in Ihrem Unternehmen"
-                    : onlineAvailable ? "Teilnahme per Videokonferenz" : "Momentan nicht buchbar"}</span>
+                    : "Teilnahme per Videokonferenz"}</span>
                 </span>
               </label>
             ))}
@@ -278,6 +278,9 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
             <div><dt className="text-sm text-slate-600">Kursformat</dt><dd className="font-extrabold">{COURSE_FORMAT_LABEL[format]}</dd></div>
             <div><dt className="text-sm text-slate-600">Termin</dt><dd className="font-extrabold">{formatDateLongDe(date)} · {courseTimeLabel(time)}</dd></div>
           </dl>
+          {format === "online" && <p className="text-sm text-slate-700">
+            Die Meeting-Einladung mit dem Zugangslink wird drei Tage vor dem Kurs per E-Mail verschickt.
+          </p>}
           <fieldset disabled={pending} className="space-y-4">
             <legend className="font-extrabold text-[#123947]">Ihre Angaben</legend>
             <fieldset>

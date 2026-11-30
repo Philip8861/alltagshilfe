@@ -88,6 +88,13 @@ export async function findCourse(client: SupabaseClient, code: string): Promise<
   return error ? undefined : data as Booking | null;
 }
 
+export async function loadOnlineCoursesBetween(client: SupabaseClient, start: string, end: string): Promise<DashboardBooking[] | null> {
+  const { data, error } = await client.from(COURSE_BOOKINGS).select(DASHBOARD_BOOKING_FIELDS)
+    .eq("format", "online").is("cancelled_at", null).gte("slot_date", start).lte("slot_date", end)
+    .order("slot_date").order("slot_time");
+  return error ? null : data as DashboardBooking[];
+}
+
 export async function courseParticipantCount(client: SupabaseClient, courseId: string): Promise<number | null> {
   const { count, error } = await client.from(COURSE_PARTICIPANTS).select("id", { count: "exact", head: true })
     .eq("course_id", courseId).eq("waitlisted", false).is("cancelled_at", null);
@@ -176,7 +183,7 @@ export async function saveCourse(
   input: BookingInput,
   outreachCode: string | null,
   roomRental?: CourseRoomRental,
-): Promise<{ booking: Booking; roomRental?: BookedRoomRental } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
+): Promise<{ booking: Booking; roomRental?: BookedRoomRental } | { error: "taken" | "past" | "closed" | "storage" }> {
   const vatTreatment = roomRental?.vatTreatment;
   const fields = {
     ...bookingFields(input),
@@ -214,7 +221,6 @@ export async function saveCourse(
     }
   }
   const meeting = input.format === "online" ? await createCourseVideoMeeting(input.id, input.date, input.time) : null;
-  if (input.format === "online" && !meeting) return { error: "online" };
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
     .insert({ id: input.id, ...fields, meeting_url: meeting?.url ?? null, outreach_code: outreachCode,
@@ -247,7 +253,6 @@ export async function updateCourse(
     ? await createCourseVideoMeeting(input.id, input.date, input.time, revision + 1)
     : null;
   const meetingUrl = input.format === "online" ? current.meeting_url ?? meeting?.url ?? null : null;
-  if (input.format === "online" && !meetingUrl) return "online";
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
     .update({ ...bookingFields(input), meeting_url: meetingUrl, revision: revision + 1,

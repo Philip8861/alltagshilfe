@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { COURSE_TEAM, courseSiteOrigin } from "@/lib/orientierungskurs/config";
 import { sendCourseReminderDueNotice } from "@/lib/orientierungskurs/email";
+import { deliverDueOnlineInvitations } from "@/lib/orientierungskurs/online-invitations";
 import { courseReminderStillDue, loadDueCourseOutreach, markCourseOutreachNotified } from "@/lib/orientierungskurs/outreach";
 import { sendCourseMailOnce } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
@@ -17,7 +18,10 @@ export async function GET(request: Request) {
   if (!client || !origin) return NextResponse.json({ ok: false }, { status: 503 });
   const check = await client.rpc("orientierungskurs_consume_cron_token", { presented: token.data });
   if (check.error || check.data !== true) return NextResponse.json({ ok: false }, { status: 401 });
-  const { data, error } = await loadDueCourseOutreach(client);
+  const [{ data, error }, online] = await Promise.all([
+    loadDueCourseOutreach(client),
+    deliverDueOnlineInvitations(client).catch(() => ({ failed: 1, sent: 0, missing: 0 })),
+  ]);
   if (error || !data) return NextResponse.json({ ok: false }, { status: 500 });
 
   let notified = 0;
@@ -33,5 +37,6 @@ export async function GET(request: Request) {
     notified += batch.filter((result) => result.status === "fulfilled" && result.value === "sent").length;
     failed += batch.filter((result) => result.status === "rejected" || result.value === "failed").length;
   }
-  return NextResponse.json({ ok: failed === 0, notified, failed }, { status: failed ? 502 : 200 });
+  const ok = failed === 0 && online.failed === 0;
+  return NextResponse.json({ ok, notified, failed, online }, { status: ok ? 200 : 502 });
 }

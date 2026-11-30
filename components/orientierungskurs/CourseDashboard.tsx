@@ -1,19 +1,21 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
-import { BOOKING_PATH, courseSiteOrigin, onlineCourseAvailable, participationUrl } from "@/lib/orientierungskurs/config";
+import { addDaysYmd, berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
+import { BOOKING_PATH, courseSiteOrigin, participationUrl } from "@/lib/orientierungskurs/config";
+import { ONLINE_INVITATION_LEAD_DAYS } from "@/lib/orientierungskurs/online-invitations";
 import { CourseTeamsRetry } from "./CourseTeamsRetry";
 import { infoAppointmentTimeLabel } from "@/lib/orientierungskurs/info-slots";
 import { loadInfoAppointments, type InfoAppointment } from "@/lib/orientierungskurs/info-store";
 import { loadCourseOutreach, loadSentCourseAddresses } from "@/lib/orientierungskurs/outreach";
 import {
   COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, FIRST_COURSE_DATE,
-  courseHoliday, courseTimeLabel, earliestCourseDate, validCourseDate, validCourseMonth,
+  courseHoliday, courseTimeLabel, earliestCourseDate, startsInFuture, validCourseDate, validCourseMonth,
 } from "@/lib/orientierungskurs/slots";
 import { COURSE_STAFF, loadCourseDashboard, type DashboardBooking, type Participant } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 import { CourseAccessForm, type CourseProfileOption } from "./CourseAccessForm";
 import { CourseManageForm } from "./CourseManageForm";
+import { CourseMeetingLinkForm } from "./CourseMeetingLinkForm";
 import { CourseOutreachPanel } from "./CourseOutreachPanel";
 import { CourseRescheduleForm } from "./CourseRescheduleForm";
 import { CourseSplitForm } from "./CourseSplitForm";
@@ -49,8 +51,8 @@ function CourseParticipantList({ title, participants }: { title: string; partici
   );
 }
 
-function CourseDetails({ course, open, origin, onlineAvailable, today }: {
-  course: DashboardBooking; open: boolean; origin: string | null; onlineAvailable: boolean; today: string;
+function CourseDetails({ course, open, origin, today }: {
+  course: DashboardBooking; open: boolean; origin: string | null; today: string;
 }) {
   const participants = course.orientierungskurs_participants.filter((person) => !person.waitlisted && !person.cancelled_at);
   const waitlist = course.orientierungskurs_participants.filter((person) => person.waitlisted && !person.cancelled_at);
@@ -85,6 +87,7 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
           {waitlist.length > 0 && " · Warteliste (" + waitlist.length + ")"}
           {course.split_from && " · Folgetermin"}
           {course.teams_sync_pending && " · Teams-Abgleich offen"}
+          {!archived && course.slot_date >= today && course.format === "online" && !course.meeting_url && " · Meeting-Link fehlt"}
         </span>
       </summary>
       <div className="space-y-4 border-t border-[#d9e8eb] px-4 py-4">
@@ -97,6 +100,11 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
           ))}
         </dl>
         {course.teams_sync_pending && <CourseTeamsRetry id={course.id} />}
+        {!archived && course.format === "online" && !course.teams_meeting_id && !course.teams_sync_pending &&
+          startsInFuture(course.slot_date, course.slot_time) && (
+            <CourseMeetingLinkForm id={course.id} revision={course.revision} url={course.meeting_url}
+              sendDate={formatDateLongDe(addDaysYmd(course.slot_date, -ONLINE_INVITATION_LEAD_DAYS))} />
+          )}
         <CourseParticipantList title="Bestätigte Teilnehmende" participants={participants} />
         {waitlist.length > 0 && <CourseParticipantList title="Warteliste" participants={waitlist} />}
         {cancelled.length > 0 && <CourseParticipantList title="Abgemeldete Teilnehmende" participants={cancelled} />}
@@ -105,7 +113,7 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
           date={course.slot_date} time={course.slot_time} earliestDate={earliestCourseDate()} />}
         <a className={courseSecondary} href={"/partner/pflegekurse/" + course.id + "/export"}>Kursdaten als CSV herunterladen</a>
         {!archived && (
-          <CourseManageForm onlineAvailable={onlineAvailable} course={{
+          <CourseManageForm course={{
             id: course.id, revision: course.revision, slot_date: course.slot_date, slot_time: course.slot_time,
             format: course.format, company: course.company, company_address: course.company_address,
             contact_name: course.contact_name, contact_email: course.contact_email,
@@ -179,7 +187,6 @@ async function BookedCourses({ requestedMonth, day, today, url }: {
   const month = requestedMonth ?? nearbyDate?.slice(0, 7) ?? today.slice(0, 7);
   const selected = day ? booked.filter((course) => course.slot_date === day) : booked;
   const origin = courseSiteOrigin();
-  const onlineAvailable = onlineCourseAvailable();
   const attendees = selected.flatMap((course) => course.orientierungskurs_participants).filter((person) => !person.cancelled_at);
   const overview = [
     [day ? "Kurse am gewählten Tag" : "Gebuchte Kurse", bookings ? selected.length : null],
@@ -233,8 +240,7 @@ async function BookedCourses({ requestedMonth, day, today, url }: {
           {bookings === null ? <p role="status">Kurse konnten gerade nicht geladen werden.</p> :
             selected.length ? (
               <div className="grid gap-2">
-                {selected.map((course) => <CourseDetails key={course.id} course={course} origin={origin} open={Boolean(day)}
-                  onlineAvailable={onlineAvailable} today={today} />)}
+                {selected.map((course) => <CourseDetails key={course.id} course={course} origin={origin} open={Boolean(day)} today={today} />)}
               </div>
             ) : <p>{day ? "Für diesen Tag sind keine Kurse gebucht." : "Es sind keine Kurse gebucht."}</p>}
         </section>
@@ -274,14 +280,13 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
     const bookings = client ? await loadCourseDashboard(client, month) : null;
     const archived = bookings?.filter((course) => course.cancelled_at || course.slot_date < today);
     const origin = courseSiteOrigin();
-    const onlineAvailable = onlineCourseAvailable();
     content = (
       <section className={courseCard}>
         <h2 className="text-xl font-extrabold text-[#123947]">Vergangene und abgesagte Kurse</h2>
         {archived ? (
           archived.length ? <div className="mt-3 grid gap-2">
             {archived.map((course) => <CourseDetails key={course.id} course={course} origin={origin}
-              open={course.slot_date === day} onlineAvailable={onlineAvailable} today={today} />)}
+              open={course.slot_date === day} today={today} />)}
           </div> : <p className="mt-3">In diesem Monat gibt es keine Kurse im Archiv.</p>
         ) : <p className="mt-3" role="status">Das Archiv konnte gerade nicht geladen werden.</p>}
       </section>

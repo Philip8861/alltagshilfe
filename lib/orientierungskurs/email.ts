@@ -96,7 +96,7 @@ function courseCalendarLinks(course: Booking) {
     location: onsite ? [course.address, course.room].filter(Boolean).join(" · ") : COURSE_FORMAT_LABEL.online,
     description: onsite
       ? "Orientierungskurs zur Vereinbarkeit von Pflege und Beruf. Weitere Informationen finden Sie in der Bestätigungsmail."
-      : "Orientierungskurs zur Vereinbarkeit von Pflege und Beruf. Der Online-Zugang steht in der Teilnahmebestätigung.",
+      : "Orientierungskurs zur Vereinbarkeit von Pflege und Beruf. Den Zugangslink erhalten Sie per E-Mail.",
   });
 }
 
@@ -129,6 +129,9 @@ export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: 
       message: "Die Buchung ist in der Pflegekursverwaltung erfasst.",
       rows: [...courseRows(course), ...venueRows(course), ...companyRows(course),
         ...(estimate ? [{ label: "Raummiete laut Kostenvoranschlag", value: estimate.priceLabel }] : [])],
+      afterRows: course.format === "online" && !course.meeting_url
+        ? "Bitte hinterlegt den Meeting-Link im Kurs-Dashboard. Die Einladungen werden drei Tage vor dem Kurs versendet."
+        : undefined,
       calendarLinks: courseCalendarLinks(course),
       attachments: estimate ? [estimate.attachment] : undefined,
       link: {
@@ -203,7 +206,7 @@ export function sendBookingConfirmation(client: SupabaseClient, course: Booking,
       "Wie geht es weiter?",
       "In einer zweiten E-Mail erhalten Sie eine Einladung, die Sie direkt an Ihre Mitarbeitenden weiterleiten können. Die PDF im Anhang können Sie auch ausdrucken und aushängen. Interessierte melden sich über den Link oder QR-Code direkt und kostenlos an.",
       "Pro Termin stehen " + COURSE_PARTICIPANT_LIMIT + " Plätze zur Verfügung. Sobald alle Plätze vergeben sind, benachrichtigen wir Sie per E-Mail. Weitere Interessierte können sich auf die Warteliste setzen lassen.",
-      ...(course.format === "online" ? ["Den Zugang zum Online-Kurs erhalten angemeldete Teilnehmende per E-Mail."] : []),
+      ...(course.format === "online" ? ["Die Meeting-Einladung mit dem Zugangslink senden wir drei Tage vor dem Kurs per E-Mail an Sie und alle bestätigten Teilnehmenden. Wer sich später anmeldet, erhält die Einladung nach der Anmeldung."] : []),
       "Etwa eine Woche vor dem Kurs melden wir uns bei Ihnen, um die letzten Details abzustimmen.",
     ].join("\n\n"),
   });
@@ -281,8 +284,7 @@ export async function sendParticipantConfirmation(client: SupabaseClient, course
   cancellationUrl.hash = cancellationCode;
   const online = course.format === "online";
   const courseAccess = online
-    ? (course.meeting_url ? "Über den Button unten gelangen Sie zum Online-Kurs. Öffnen Sie den Link bitte zur angegebenen Uhrzeit."
-      : "Die Informationen zum Online-Zugang erhalten Sie vor dem Termin per E-Mail.")
+    ? "Die Meeting-Einladung mit dem Zugangslink erhalten Sie drei Tage vor dem Kurs per E-Mail. Bei einer späteren Anmeldung folgt sie nach Ihrer Anmeldung."
     : "";
   return sendCourseMail(client, {
     to,
@@ -295,8 +297,30 @@ export async function sendParticipantConfirmation(client: SupabaseClient, course
       courseAccess,
       "Falls Sie verhindert sind, sagen Sie bitte möglichst frühzeitig über den Button ab. So können wir Ihren Platz wieder freigeben.",
     ].filter(Boolean).join("\n\n"),
-    link: online && course.meeting_url ? { href: course.meeting_url, label: "Zum Online-Kurs" } : undefined,
     cancellationLink: { href: cancellationUrl.href, label: "Teilnahme absagen" },
+  });
+}
+
+export function sendOnlineCourseInvite(client: SupabaseClient, course: Booking, to: string, url: string) {
+  return sendCourseMail(client, {
+    to, subject: "Meeting-Einladung · " + COURSE_TITLE,
+    headline: "Ihr Zugangslink zum Online-Kurs",
+    message: "Wir freuen uns, Sie beim Online-Orientierungskurs zu begrüßen. Über den Button gelangen Sie zur angegebenen Uhrzeit direkt zur Videokonferenz.",
+    rows: courseRows(course), calendarLinks: courseCalendarLinks(course),
+    link: { href: url, label: "Zum Online-Kurs" },
+  });
+}
+
+export function sendOnlineCourseLinkMissing(client: SupabaseClient, course: Booking, to: string, origin: string) {
+  const dashboard = new URL("/partner/pflegekurse", origin);
+  dashboard.searchParams.set("bereich", "kurse");
+  dashboard.searchParams.set("day", course.slot_date);
+  dashboard.hash = "kurs-" + course.registration_code;
+  return sendCourseMail(client, {
+    to, subject: "Meeting-Link fehlt · " + COURSE_TITLE + " · " + course.company,
+    headline: "Bitte den Meeting-Link hinterlegen",
+    message: "Die Einladungen für diesen Online-Kurs stehen zum Versand an. Bitte hinterlegt den Zugangslink im Pflegekurs-Dashboard.",
+    rows: courseRows(course), link: { href: dashboard.href, label: "Kurs im Dashboard öffnen" },
   });
 }
 

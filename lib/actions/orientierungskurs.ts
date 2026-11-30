@@ -24,6 +24,7 @@ import {
   recordCourseOutreach, reserveCourseOutreach, reserveCourseReminder, updateCourseOutreachNote,
 } from "@/lib/orientierungskurs/outreach";
 import { createRoomRentalEstimate, type RoomRentalEstimate } from "@/lib/orientierungskurs/rental-estimate";
+import { deliverOnlineInvitationIfDue } from "@/lib/orientierungskurs/online-invitations";
 import {
   COURSE_STAFF, courseParticipantCount, findCourse, loadCourseMonth, saveCourse, saveParticipant, sendCourseMailOnce,
 } from "@/lib/orientierungskurs/store";
@@ -83,7 +84,6 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   const rental = parsed.data.format === "onsite" ? parsed.data.roomRental : undefined;
   const result = await saveCourse(client, details, outreachCode, rental);
   if ("error" in result) {
-    if (result.error === "online") return { ok: false, message: "Für diesen Termin konnte noch kein Online-Meeting erstellt werden. Bitte versuchen Sie es erneut." };
     if (result.error === "closed") return { ok: false, message: "Dieser Termin ist nicht buchbar. Bitte wählen Sie einen freien Werktag.", reloadCalendar: true };
     if (result.error === "storage") return { ok: false, message: UNAVAILABLE };
     return { ok: false, message: "Dieser Termin ist inzwischen belegt oder vergangen. Bitte wählen Sie einen anderen.", reloadCalendar: true };
@@ -104,6 +104,7 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   ]);
   const invitationSent = confirmationSent &&
     await sendCourseMailOnce(client, "share:" + course.id, () => sendShareableInvitation(client, course, url));
+  if (confirmationSent) await deliverOnlineInvitationIfDue(client, course, course.contact_email);
   return { ok: true, url, confirmationSent, invitationSent, teamNotificationSent };
 }
 
@@ -145,6 +146,7 @@ export async function registerCourseParticipant(input: CourseParticipantInput): 
       result === "waitlisted" ? sendCourseMailOnce(client, "waitlist:" + id, () => sendCourseWaitlistConfirmation(client, latest, email, firstName)) : true,
     notifyWhenFull(),
   ]);
+  if (result === "saved" && mailSent) await deliverOnlineInvitationIfDue(client, latest, email);
   return { ok: true, status, needsMailRetry: !mailSent };
 }
 

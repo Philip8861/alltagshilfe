@@ -12,7 +12,7 @@ type EditableBooking = Pick<Booking, "id" | "revision" | "slot_date" | "slot_tim
   "company" | "company_address" | "contact_name" | "contact_salutation" | "contact_last_name" | "contact_email" | "contact_phone" |
   "address" | "room" | "parking">;
 
-export function CourseManageForm({ course, onlineAvailable }: { course: EditableBooking; onlineAvailable: boolean }) {
+export function CourseManageForm({ course }: { course: EditableBooking }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [format, setFormat] = useState<CourseFormat>(course.format);
@@ -90,7 +90,7 @@ export function CourseManageForm({ course, onlineAvailable }: { course: Editable
               <select className={courseField + " font-normal"} value={format}
                 onChange={(event) => setFormat(event.target.value === "online" ? "online" : "onsite")}>
                 <option value="onsite">{COURSE_FORMAT_LABEL.onsite}</option>
-                <option value="online" disabled={!onlineAvailable && course.format !== "online"}>{COURSE_FORMAT_LABEL.online}</option>
+                <option value="online">{COURSE_FORMAT_LABEL.online}</option>
               </select>
             </label>
             <CourseField label="Firma" name="company" required maxLength={160} defaultValue={course.company} {...feedback.field("company")} />

@@ -41,10 +41,6 @@ function onlineMeetingTemplateUrl(courseId: string): string | null {
   }
 }
 
-export function onlineCourseAvailable(): boolean {
-  return teamsCourseBookingAvailable() || Boolean(onlineMeetingTemplateUrl(randomUUID()));
-}
-
 export async function createCourseVideoMeeting(id: string, date: string, time: string, revision = 0) {
   if (!teamsCourseBookingAvailable()) {
     const url = onlineMeetingTemplateUrl(revision ? randomUUID() : id);
