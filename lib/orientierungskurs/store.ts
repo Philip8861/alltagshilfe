@@ -57,14 +57,22 @@ function monthEnd(month: string): string {
   return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
 }
 
-export async function loadCourseDashboard(client: SupabaseClient, month: string): Promise<DashboardBooking[] | null> {
-  const { data, error } = await client.from(COURSE_BOOKINGS)
-    .select(DASHBOARD_BOOKING_FIELDS)
-    .gte("slot_date", month + "-01").lte("slot_date", monthEnd(month))
-    .order("slot_date").order("slot_time")
-    .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
-    .order("first_name", { referencedTable: COURSE_PARTICIPANTS });
-  return error ? null : data as DashboardBooking[];
+export async function loadCourseDashboard(client: SupabaseClient, archiveMonth?: string): Promise<DashboardBooking[] | null> {
+  const pageSize = 500;
+  const bookings: DashboardBooking[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const query = client.from(COURSE_BOOKINGS).select(DASHBOARD_BOOKING_FIELDS)
+      .order("slot_date").order("slot_time").order("id")
+      .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
+      .order("first_name", { referencedTable: COURSE_PARTICIPANTS });
+    const filtered = archiveMonth
+      ? query.gte("slot_date", archiveMonth + "-01").lte("slot_date", monthEnd(archiveMonth))
+      : query.is("cancelled_at", null);
+    const { data, error } = await filtered.range(offset, offset + pageSize - 1);
+    if (error) return null;
+    bookings.push(...data as DashboardBooking[]);
+    if (data.length < pageSize) return bookings;
+  }
 }
 
 export async function findCourse(client: SupabaseClient, code: string): Promise<Booking | null | undefined> {
