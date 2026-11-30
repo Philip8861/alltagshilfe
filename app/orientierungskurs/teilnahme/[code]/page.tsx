@@ -6,10 +6,11 @@ import { CoursePage, courseCard } from "@/components/orientierungskurs/ui";
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel, startsInFuture } from "@/lib/orientierungskurs/slots";
 import { courseParticipantCount, findCourse } from "@/lib/orientierungskurs/store";
+import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Zum Orientierungskurs anmelden" };
+export const metadata: Metadata = { title: "Anmeldung · " + COURSE_TITLE };
 
 export default async function TeilnahmePage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
@@ -22,7 +23,7 @@ export default async function TeilnahmePage({ params }: { params: Promise<{ code
   const full = count !== null && count >= COURSE_PARTICIPANT_LIMIT;
 
   return (
-    <CoursePage title="Zum Orientierungskurs anmelden"
+    <CoursePage title={COURSE_TITLE}
       description="Melden Sie sich für den Termin Ihres Unternehmens an. Die Details zur Teilnahme erhalten Sie per E-Mail.">
       <div className={courseCard}>
         {course ? (

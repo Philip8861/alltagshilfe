@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { InfoAppointmentForm } from "@/components/orientierungskurs/InfoAppointmentForm";
 import { CoursePage } from "@/components/orientierungskurs/ui";
 import { earliestCourseDate } from "@/lib/orientierungskurs/slots";
+import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
 
 export const metadata: Metadata = { title: "Kostenloses Infogespräch zum Orientierungskurs buchen" };
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default function CourseInfoAppointmentPage() {
   return (
     <CoursePage title="Kostenloses Infogespräch buchen"
-      description="In einem zehnminütigen Rückruf beantworten wir Ihre Fragen zum Orientierungskurs zur Vereinbarkeit von Beruf und Pflege.">
+      description={`In einem zehnminütigen Rückruf beantworten wir Ihre Fragen zum Kurs „${COURSE_TITLE}“.`}>
       <InfoAppointmentForm earliestDate={earliestCourseDate()} />
     </CoursePage>
   );

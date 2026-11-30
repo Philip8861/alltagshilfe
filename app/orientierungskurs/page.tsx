@@ -5,9 +5,10 @@ import { BookingWizard } from "@/components/orientierungskurs/BookingWizard";
 import { CoursePage } from "@/components/orientierungskurs/ui";
 import { INFO_APPOINTMENT_PATH, newOnlineMeetingUrl } from "@/lib/orientierungskurs/config";
 import { earliestCourseDate } from "@/lib/orientierungskurs/slots";
+import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
 
 export const metadata: Metadata = {
-  title: "Orientierungskurs buchen",
+  title: COURSE_TITLE,
   description: "Buchen Sie einen zweistündigen Orientierungskurs von Alltagshilfe-Süd für Ihre Belegschaft.",
 };
 
@@ -18,7 +19,7 @@ export default async function OrientierungskursPage({ searchParams }: {
 }) {
   const outreach = z.string().uuid().safeParse((await searchParams).einladung);
   return (
-    <CoursePage title="Orientierungskurs buchen"
+    <CoursePage title={COURSE_TITLE}
       description="Wählen Sie einen Termin für Ihre Belegschaft. Nach der Buchung erhalten Sie einen Anmeldelink, einen QR-Code und einen Aushang zum Weitergeben.">
       <BookingWizard earliestDate={earliestCourseDate()} onlineAvailable={Boolean(newOnlineMeetingUrl())}
         outreachCode={outreach.success ? outreach.data : undefined} />

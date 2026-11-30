@@ -7,6 +7,7 @@ import { COURSE_CONTACT_EMAIL } from "./config";
 import { ROOM_RENTAL_NET, ROOM_RENTAL_PRICE, ROOM_RENTAL_SERVICE, ROOM_RENTAL_VAT, type CourseRoomRental } from "./room-rental";
 import { courseTimeLabel } from "./slots";
 import type { Booking } from "./store";
+import { COURSE_TITLE } from "./title";
 
 const ink = rgb(0.09, 0.22, 0.28);
 const teal = rgb(0.06, 0.31, 0.41);
@@ -58,7 +59,7 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
   };
 
   write("Kostenvoranschlag", 47, 756, 29, bold);
-  write(pendingVat ? "Raummiete zur Abstimmung" : "Raummiete für den Orientierungskurs Pflege und Beruf", 47, 728, 13);
+  write((pendingVat ? "Raummiete zur Abstimmung · " : "Raummiete · ") + COURSE_TITLE, 47, 728, 13);
   page.drawLine({ start: { x: 47, y: 710 }, end: { x: 548, y: 710 }, thickness: 1.4, color: teal });
   const issued = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" })
     .format(new Date(booking.created_at));

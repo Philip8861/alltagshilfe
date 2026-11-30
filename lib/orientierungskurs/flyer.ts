@@ -6,6 +6,7 @@ import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_CONTACT_EMAIL } from "./config";
 import { courseTimeLabel } from "./slots";
 import type { Booking } from "./store";
+import { COURSE_TITLE } from "./title";
 
 const labelColor = rgb(8 / 255, 73 / 255, 99 / 255);
 const valueColor = rgb(0.07, 0.19, 0.24);
@@ -129,7 +130,7 @@ export async function createCourseFlyer(
   const attachment = await PDFDocument.create();
   const [finishedPage] = await attachment.copyPages(pdf, [0]);
   attachment.addPage(finishedPage);
-  attachment.setTitle("Einladung zum Orientierungskurs – Pflege und Beruf");
+  attachment.setTitle("Einladung · " + COURSE_TITLE);
   attachment.setAuthor("Alltagshilfe-Süd");
   return Buffer.from(await attachment.save());
 }

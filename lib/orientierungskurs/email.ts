@@ -6,7 +6,7 @@ import { sendTransactionalMail, type SendInternalMailAttachment } from "@/lib/em
 import { buildCalendarLinks } from "./calendar-links";
 import { createCourseFlyer } from "./flyer";
 import {
-  BOOKING_PATH, COURSE_BROCHURE_FILE, COURSE_BROCHURE_OBJECT, COURSE_CONTACT_EMAIL, COURSE_FLYER_OBJECT,
+  BOOKING_PATH, COURSE_BROCHURE_FILE, COURSE_BROCHURE_OBJECT, COURSE_CONTACT_EMAIL, COURSE_FLYER_FILE, COURSE_FLYER_OBJECT,
   COURSE_MATERIAL_BUCKET, COURSE_SIGNATURE_LOGO_OBJECT, COURSE_TEAM, INFO_APPOINTMENT_ADVISORS, courseSiteOrigin,
 } from "./config";
 import { buildEmployerInvitation } from "./employer-invitation";
@@ -17,6 +17,7 @@ import { COURSE_SIGNATURE_LOGO_CID, COURSE_SIGNATURE_TEXT, renderCourseNotificat
 import { COURSE_DURATION_MINUTES, COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
 import type { OutreachGreeting } from "./outreach";
 import { findParticipantCancellationCode, sendCourseMailOnce, type Booking } from "./store";
+import { COURSE_TITLE } from "./title";
 
 const COURSE_MAIL_FROM = "Alltagshilfe-Süd <" + COURSE_CONTACT_EMAIL + ">";
 const signatureLogos = new WeakMap<SupabaseClient, Promise<SendInternalMailAttachment | undefined>>();
@@ -91,7 +92,7 @@ function courseCalendarLinks(course: Booking) {
     date: course.slot_date,
     time: course.slot_time,
     durationMinutes: COURSE_DURATION_MINUTES,
-    title: "Orientierungskurs Pflege und Beruf · Alltagshilfe-Süd",
+    title: COURSE_TITLE + " · Alltagshilfe-Süd",
     location: onsite ? [course.address, course.room].filter(Boolean).join(" · ") : COURSE_FORMAT_LABEL.online,
     description: onsite
       ? "Orientierungskurs zur Vereinbarkeit von Pflege und Beruf. Weitere Informationen finden Sie in der Bestätigungsmail."
@@ -123,7 +124,7 @@ export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: 
   const results = await Promise.all(COURSE_TEAM.map(({ email }) =>
     sendCourseMailOnce(client, "book-team:" + course.id + ":" + email, () => sendCourseMail(client, {
       to: email,
-      subject: (course.split_from ? "Folgetermin zum Orientierungskurs gebucht" : "Neuer Orientierungskurs gebucht") + " · " + course.company,
+      subject: (course.split_from ? "Folgetermin gebucht" : "Neue Buchung") + " · " + COURSE_TITLE + " · " + course.company,
       headline: course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
       message: "Die Buchung ist in der Pflegekursverwaltung erfasst.",
       rows: [...courseRows(course), ...venueRows(course), ...companyRows(course),
@@ -146,7 +147,7 @@ export async function sendCourseInfoAppointmentConfirmations(client: SupabaseCli
     date: appointment.slot_date,
     time: appointment.slot_time,
     durationMinutes: INFO_APPOINTMENT_DURATION_MINUTES,
-    title: "Infogespräch zum Orientierungskurs · Alltagshilfe-Süd",
+    title: "Infogespräch · " + COURSE_TITLE,
     location: "Telefonisch",
     description: "Die Rückrufnummer steht in der Bestätigungsmail.",
   });
@@ -159,15 +160,15 @@ export async function sendCourseInfoAppointmentConfirmations(client: SupabaseCli
   const confirmations = await Promise.all([
     sendCourseMailOnce(client, key + ":guest", () => sendCourseMail(client, {
       to: appointment.contact_email,
-      subject: "Bestätigung für Ihr kostenloses Infogespräch zum Orientierungskurs",
+      subject: "Infogespräch gebucht · " + COURSE_TITLE,
       headline: "Ihr Infogespräch ist gebucht",
-      message: "Vielen Dank für Ihr Interesse am Orientierungskurs zur Vereinbarkeit von Beruf und Pflege. Wir rufen Sie zum vereinbarten Zeitpunkt unter der angegebenen Telefonnummer an.",
+      message: "Vielen Dank für Ihr Interesse am Kurs „" + COURSE_TITLE + "“. Wir rufen Sie zum vereinbarten Zeitpunkt unter der angegebenen Telefonnummer an.",
       rows,
       calendarLinks,
     })),
     ...INFO_APPOINTMENT_ADVISORS.map(({ email }) => sendCourseMailOnce(client, key + ":" + email, () => sendCourseMail(client, {
       to: email,
-      subject: "Neues Infogespräch zum Orientierungskurs",
+      subject: "Neues Infogespräch · " + COURSE_TITLE,
       headline: "Infogespräch gebucht",
       message: "Ein kostenloser telefonischer Infotermin zur Vereinbarkeit von Beruf und Pflege wurde gebucht.",
       calendarLinks,
@@ -191,9 +192,9 @@ export function sendBookingConfirmation(client: SupabaseClient, course: Booking,
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
   return sendCourseMail(client, {
     to: course.contact_email,
-    subject: "Bestätigung Ihrer Buchung zum Orientierungskurs",
+    subject: "Buchungsbestätigung · " + COURSE_TITLE,
     headline: "Ihr Orientierungskurs ist gebucht",
-    message: greeting + "\n\nhiermit bestätigen wir Ihnen die Buchung Ihres kostenlosen Orientierungskurses zur Vereinbarkeit von Pflege und Beruf.",
+    message: greeting + "\n\nhiermit bestätigen wir Ihnen die Buchung des kostenlosen Kurses „" + COURSE_TITLE + "“.",
     rows: [...courseRows(course), ...venueRows(course), ...companyRows(course)],
     calendarLinks: courseCalendarLinks(course),
     attachments: estimate ? [estimate] : undefined,
@@ -221,8 +222,8 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
   const cid = "kursanmeldung@alltagshilfe-sued";
   return sendCourseMail(client, {
     to: course.contact_email,
-    subject: "Einladung zum kostenlosen Orientierungskurs: Pflege und Beruf",
-    headline: "Einladung zum kostenlosen Orientierungskurs",
+    subject: "Einladung · " + COURSE_TITLE,
+    headline: COURSE_TITLE,
     message: "Wie lassen sich Beruf und die Pflege eines Angehörigen vereinbaren? In unserem kostenlosen Orientierungskurs erfahren Sie, welche ersten Schritte im Pflegefall helfen und wo Sie Beratung und Entlastung finden.",
     rows: courseRows(course),
     afterRows: "Weitere Informationen finden Sie in der Einladung im PDF-Anhang.",
@@ -230,7 +231,7 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
     qrCodeCid: cid,
     attachments: [
       { filename: "Kursanmeldung-QR.png", content: qr, contentType: "image/png", cid },
-      { filename: "Einladung-Orientierungskurs-Pflege-und-Beruf.pdf", content: flyer, contentType: "application/pdf" },
+      { filename: COURSE_FLYER_FILE, content: flyer, contentType: "application/pdf" },
     ],
   });
 }
@@ -238,7 +239,7 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
 export function sendCourseFullNotice(client: SupabaseClient, course: Booking) {
   return sendCourseMail(client, {
     to: course.contact_email,
-    subject: "Ihr Orientierungskurs ist ausgebucht",
+    subject: "Ausgebucht · " + COURSE_TITLE,
     headline: "Alle Kursplätze sind vergeben",
     message: formalGreeting(course.contact_salutation, course.contact_last_name) +
       "\n\nfür Ihren Orientierungskurs sind alle " + COURSE_PARTICIPANT_LIMIT + " Plätze vergeben. Weitere Interessierte können sich über denselben Link auf die Warteliste setzen lassen.",
@@ -249,7 +250,7 @@ export function sendCourseFullNotice(client: SupabaseClient, course: Booking) {
 export function sendCourseTeamFullNotice(client: SupabaseClient, course: Booking, to: string, origin: string) {
   return sendCourseMail(client, {
     to,
-    subject: "Orientierungskurs ausgebucht · " + course.company,
+    subject: "Ausgebucht · " + COURSE_TITLE + " · " + course.company,
     headline: "Zehn Kursplätze sind vergeben",
     message: "Weitere Anmeldungen landen auf der Warteliste. Im Bereich Pflegekurse könnt ihr einen Folgetermin anlegen und Personen von der Warteliste dorthin umbuchen.",
     rows: [...courseRows(course), { label: "Unternehmen", value: course.company }],
@@ -263,7 +264,7 @@ export function sendCourseTeamFullNotice(client: SupabaseClient, course: Booking
 export function sendCourseWaitlistConfirmation(client: SupabaseClient, course: Booking, to: string, firstName: string) {
   return sendCourseMail(client, {
     to,
-    subject: "Ihre Anmeldung auf der Warteliste zum Orientierungskurs",
+    subject: "Warteliste · " + COURSE_TITLE,
     headline: "Sie stehen auf der Warteliste",
     message: "Hallo " + firstName + ",\n\nvielen Dank für Ihr Interesse. Für diesen Termin sind alle Plätze vergeben. Wir haben Sie auf die Warteliste gesetzt.",
     rows: courseRows(course),
@@ -285,9 +286,9 @@ export async function sendParticipantConfirmation(client: SupabaseClient, course
     : "";
   return sendCourseMail(client, {
     to,
-    subject: online ? "Ihre Anmeldung zum Online-Orientierungskurs" : "Ihre Anmeldung zum Orientierungskurs vor Ort im Betrieb",
+    subject: "Teilnahme bestätigt · " + COURSE_TITLE + " · " + COURSE_FORMAT_LABEL[course.format],
     headline: "Ihre Teilnahme ist bestätigt",
-    message: "Hallo " + firstName + ",\n\nwir freuen uns, dass Sie an unserem kostenlosen Orientierungskurs zur Vereinbarkeit von Pflege und Beruf teilnehmen.",
+    message: "Hallo " + firstName + ",\n\nwir freuen uns, dass Sie am kostenlosen Kurs „" + COURSE_TITLE + "“ teilnehmen.",
     rows: [...courseRows(course), ...venueRows(course)],
     calendarLinks: courseCalendarLinks(course),
     afterRows: [

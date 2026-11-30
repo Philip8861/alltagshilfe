@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { escapeHtml } from "@/lib/email/branded-html";
+import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
 import { rateLimitWithConfig } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/security";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
@@ -25,7 +26,7 @@ function page({ status = 200, message, confirmed = false, showForm = false, code
   const form = showForm ? `
     <form action="/orientierungskurs/abmelden" method="post">
       <input type="hidden" name="code" id="code" value="${escapeHtml(code ?? "")}">
-      <p>Mit der Bestätigung geben Sie Ihren Platz im Orientierungskurs frei.</p>
+      <p>Mit der Bestätigung geben Sie Ihren Platz im Kurs „${escapeHtml(COURSE_TITLE)}“ frei.</p>
       <button id="confirm" type="submit"${code ? "" : " disabled"}>Absage bestätigen</button>
     </form>
     <p hidden id="invalid-link" role="alert">${escapeHtml(invalidLink)}</p>

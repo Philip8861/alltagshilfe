@@ -3,10 +3,11 @@ import { randomUUID } from "node:crypto";
 export const BOOKING_PATH = "/orientierungskurs";
 export const INFO_APPOINTMENT_PATH = "/orientierungskurs/infogespraech";
 export const COURSE_MATERIAL_BUCKET = "orientierungskurs-material";
-export const COURSE_BROCHURE_FILE = "Orientierungskurs-Pflege-und-Beruf.pdf";
-export const COURSE_BROCHURE_OBJECT = "Orientierungskurs-Pflege-und-Beruf-mit-Buchungsbutton.pdf";
+export const COURSE_BROCHURE_FILE = "Orientierungskurs-Was-tun-bei-Pflegebeduerftigkeit.pdf";
+export const COURSE_BROCHURE_OBJECT = COURSE_BROCHURE_FILE;
 export const COURSE_SIGNATURE_LOGO_OBJECT = "Alltagshilfe-Sued-Signatur.png";
-export const COURSE_FLYER_OBJECT = "Einladung-Orientierungskurs-Pflege-und-Beruf-v2.pdf";
+export const COURSE_FLYER_FILE = "Einladung-Orientierungskurs-Was-tun-bei-Pflegebeduerftigkeit.pdf";
+export const COURSE_FLYER_OBJECT = "Vorlage-" + COURSE_FLYER_FILE;
 export const COURSE_CONTACT_EMAIL = process.env.ORIENTIERUNGSKURS_EMAIL?.trim() || "orientierungskurs@alltagshilfe-sued.de";
 
 export const COURSE_TEAM = [
