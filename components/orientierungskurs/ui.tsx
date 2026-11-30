@@ -4,9 +4,9 @@ import { courseMonthDates } from "@/lib/orientierungskurs/slots";
 import type { CourseContactSalutation } from "@/lib/validations/orientierungskurs";
 import type { CourseFieldFeedback } from "./form-feedback";
 
-const courseButtonBase = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed";
-export const courseButton = courseButtonBase + " bg-[#F78F2E] text-[#40200D] enabled:hover:bg-[#F38A26] focus-visible:outline-[#ad4508] disabled:bg-[#FFD7AF]";
-export const courseDangerButton = courseButtonBase + " bg-red-800 text-white hover:bg-red-900 focus-visible:outline-red-800 disabled:opacity-50";
+const courseButtonBase = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed";
+export const courseButton = courseButtonBase + " bg-[#F78F2E] font-extrabold text-white [text-shadow:0_1px_2px_#6a300a] enabled:hover:bg-[#F38A26] focus-visible:outline-[#ad4508] disabled:bg-[#FFD7AF]";
+export const courseDangerButton = courseButtonBase + " bg-red-800 font-bold text-white hover:bg-red-900 focus-visible:outline-red-800 disabled:opacity-50";
 export const courseSecondary = "inline-flex min-h-11 items-center justify-center rounded-xl border border-[#9ebec9] bg-white px-4 py-2 text-sm font-bold text-[#0F4F68] hover:bg-[#eef7f8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40";
 export const courseField = "min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-[#0F4F68] focus:outline focus:outline-2 focus:outline-[#0F4F68] aria-[invalid=true]:border-red-700";
 export const courseCard = "rounded-2xl border border-[#cfe2e7] bg-white p-4 shadow-sm sm:p-6";

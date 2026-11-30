@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { roomRentalAmounts, ROOM_RENTAL_NET_CENTS, type CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
+import type { CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
 import { courseRoomRentalSchema } from "@/lib/validations/orientierungskurs";
 import { CourseRoomRentalFields } from "./CourseRoomRentalFields";
 import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
 import { courseButton, courseSecondary } from "./ui";
-
-const standardAmounts = roomRentalAmounts(ROOM_RENTAL_NET_CENTS, "standard");
 
 export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
   onConfirm: (rental?: CourseRoomRental) => void;
@@ -54,9 +52,7 @@ export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
             Informationen zur Raummiete
           </button>
           <div id={infoId} hidden={!showInfo} className="mt-2 rounded-xl bg-[#edf6ff] p-3 text-sm leading-relaxed text-[#153b55]">
-            <p>Die Pflegekasse übernimmt die Raumgebühren für einen bestuhlten Seminarraum, den Sie am Kurstag halbtags bereitstellen.</p>
-            <p className="mt-2">Nach dem Kurs zahlt Alltagshilfe-Süd Ihnen {standardAmounts.net} netto. Wenn Sie 19 % Umsatzsteuer ausweisen,
-              erhalten Sie insgesamt {standardAmounts.total} brutto.</p>
+            <p>Die Pflegekasse übernimmt die Raumgebühren von 80 € für einen Seminarraum, den Sie am Kurstag halbtags bereitstellen.</p>
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={courseButton} onClick={() => setRenting(true)}>Ja, Raum vermieten</button>
