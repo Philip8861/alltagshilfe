@@ -21,7 +21,7 @@ import { CourseCalendar, adjacentMonth, courseCard, courseSecondary } from "./ui
 
 export type CourseDashboardSearch = { month?: string; day?: string; bereich?: string; verschoben?: string };
 const sections = [
-  { id: "kurse", label: "Aktive Kurse" },
+  { id: "kurse", label: "Gebuchte Kurse" },
   { id: "versand", label: "Einladungen & Versand" },
   { id: "infogespraeche", label: "Infogespräche" },
   { id: "archiv", label: "Archiv" },
@@ -47,8 +47,8 @@ function CourseParticipantList({ title, participants }: { title: string; partici
   );
 }
 
-function CourseDetails({ course, open, origin, onlineAvailable }: {
-  course: DashboardBooking; open: boolean; origin: string | null; onlineAvailable: boolean;
+function CourseDetails({ course, open, origin, onlineAvailable, today }: {
+  course: DashboardBooking; open: boolean; origin: string | null; onlineAvailable: boolean; today: string;
 }) {
   const participants = course.orientierungskurs_participants.filter((person) => !person.waitlisted);
   const waitlist = course.orientierungskurs_participants.filter((person) => person.waitlisted);
@@ -75,7 +75,8 @@ function CourseDetails({ course, open, origin, onlineAvailable }: {
         <span className="mt-1 block text-sm text-slate-700">
           {formatDateLongDe(course.slot_date)} · {courseTimeLabel(course.slot_time)} · {COURSE_FORMAT_LABEL[course.format]} · {attendance}
           {archived && " · Abgesagt"}
-          {!archived && participants.length >= COURSE_PARTICIPANT_LIMIT && " · Ausgebucht"}
+          {!archived && course.slot_date < today && " · Vergangen"}
+          {!archived && course.slot_date >= today && participants.length >= COURSE_PARTICIPANT_LIMIT && " · Ausgebucht"}
           {waitlist.length > 0 && " · Warteliste (" + waitlist.length + ")"}
           {course.split_from && " · Folgetermin"}
         </span>
@@ -160,18 +161,25 @@ function InfoAppointmentList({ appointments }: { appointments: InfoAppointment[]
   );
 }
 
-async function ActiveCourses({ month, day, today, url }: {
-  month: string; day: string; today: string; url: (month: string, day?: string) => string;
+async function BookedCourses({ requestedMonth, day, today, url }: {
+  requestedMonth: string | undefined; day: string; today: string; url: (month: string, day?: string) => string;
 }) {
   const client = createSupabaseServiceRoleClient();
-  const [bookings, next] = client ? await Promise.all([
-    loadCourseDashboard(client, month),
-    client.from(COURSE_BOOKINGS).select("slot_date").gt("slot_date", month + "-01")
-      .is("cancelled_at", null).gte("slot_date", today).order("slot_date").order("slot_time").limit(1).maybeSingle(),
-  ]) : [null, null];
-  const active = bookings?.filter((course) => !course.cancelled_at && course.slot_date >= today) ?? [];
-  const selected = day ? active.filter((course) => course.slot_date === day) : active;
-  const nextDate = next?.data?.slot_date as string | undefined;
+  const next = client && await client.from(COURSE_BOOKINGS).select("slot_date")
+    .is("cancelled_at", null).gte("slot_date", today).order("slot_date").limit(1).maybeSingle<{ slot_date: string }>();
+  const nextDate = next?.data?.slot_date;
+  const latest = client && !nextDate ? await client.from(COURSE_BOOKINGS).select("slot_date")
+    .is("cancelled_at", null).lt("slot_date", today).order("slot_date", { ascending: false }).limit(1).maybeSingle<{ slot_date: string }>() : null;
+  const nearbyDate = nextDate ?? latest?.data?.slot_date;
+  const month = requestedMonth ?? nearbyDate?.slice(0, 7) ?? today.slice(0, 7);
+  const bookings = client && await loadCourseDashboard(client, month);
+  const booked = bookings?.filter((course) => !course.cancelled_at) ?? [];
+  const selected = day ? booked.filter((course) => course.slot_date === day) : booked;
+  const otherCourse = nearbyDate && (day ? nearbyDate !== day : !nearbyDate.startsWith(month))
+    ? <Link className={linkClass + " mt-3 inline-block text-sm"} href={url(nearbyDate.slice(0, 7), nearbyDate)}>
+        {nextDate ? "Zum nächsten gebuchten Kurs" : "Zum letzten gebuchten Kurs"}
+      </Link>
+    : null;
   const origin = courseSiteOrigin();
   const onlineAvailable = Boolean(newOnlineMeetingUrl());
   const attendees = selected.flatMap((course) => course.orientierungskurs_participants);
@@ -202,7 +210,7 @@ async function ActiveCourses({ month, day, today, url }: {
               ? <Link className={courseSecondary + " px-3"} aria-label="Nächster Monat" href={url(adjacentMonth(month, 1))}>›</Link>
               : <button type="button" className={courseSecondary + " px-3"} aria-label="Nächster Monat" disabled>›</button>}
             renderDay={(date) => {
-              const count = active.filter((course) => course.slot_date === date).length;
+              const count = booked.filter((course) => course.slot_date === date).length;
               const holiday = courseHoliday(date);
               return count ? (
                 <Link href={url(month, date)} aria-current={date === day ? "date" : undefined}
@@ -218,7 +226,7 @@ async function ActiveCourses({ month, day, today, url }: {
                 </span>
               );
             }} />
-          {nextDate && !nextDate.startsWith(month) && <Link className={linkClass + " mt-3 inline-block text-sm"} href={url(nextDate.slice(0, 7), nextDate)}>Zum nächsten gebuchten Kurs</Link>}
+          {selected.length > 0 && otherCourse}
         </section>
         <section className={courseCard}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -228,9 +236,10 @@ async function ActiveCourses({ month, day, today, url }: {
           {bookings === null ? <p role="status">Kurse konnten gerade nicht geladen werden.</p> :
             selected.length ? (
               <div className="grid gap-2">
-                {selected.map((course) => <CourseDetails key={course.id} course={course} origin={origin} open={Boolean(day)} onlineAvailable={onlineAvailable} />)}
+                {selected.map((course) => <CourseDetails key={course.id} course={course} origin={origin} open={Boolean(day)}
+                  onlineAvailable={onlineAvailable} today={today} />)}
               </div>
-            ) : <p>Für diesen Zeitraum sind keine Kurse gebucht.</p>}
+            ) : <><p>Für diesen Zeitraum sind keine Kurse gebucht.</p>{otherCourse}</>}
         </section>
       </div>
     </>
@@ -241,11 +250,13 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
   const tabs = admin ? sections : sections.slice(0, -1);
   const section = tabs.find((tab) => tab.id === search.bereich)?.id ?? "kurse";
   const today = berlinTodayYmd(new Date());
-  const month = typeof search.month === "string" && validCourseMonth(search.month) ? search.month : today.slice(0, 7);
-  const day = typeof search.day === "string" && validCourseDate(search.day) && search.day.startsWith(month) ? search.day : "";
+  const requestedDay = typeof search.day === "string" && validCourseDate(search.day) ? search.day : undefined;
+  const requestedMonth = typeof search.month === "string" && validCourseMonth(search.month) ? search.month : requestedDay?.slice(0, 7);
+  const month = requestedMonth ?? today.slice(0, 7);
+  const day = requestedDay?.slice(0, 7) === requestedMonth ? requestedDay ?? "" : "";
   const root = admin ? "/partner/admin/pflegekurse" : "/partner/pflegekurse";
-  const url = (selected: typeof section, time = month, selectedDay?: string) =>
-    root + "?bereich=" + selected + "&month=" + time + (selectedDay ? "&day=" + selectedDay : "");
+  const url = (selected: typeof section, time?: string, selectedDay?: string) =>
+    root + "?bereich=" + selected + (time ? "&month=" + time : "") + (selectedDay ? "&day=" + selectedDay : "");
   const client = createSupabaseServiceRoleClient();
   let content: ReactNode;
   if (section === "versand") {
@@ -271,13 +282,13 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
         {archived ? (
           archived.length ? <div className="mt-3 grid gap-2">
             {archived.map((course) => <CourseDetails key={course.id} course={course} origin={origin}
-              open={course.slot_date === day} onlineAvailable={onlineAvailable} />)}
+              open={course.slot_date === day} onlineAvailable={onlineAvailable} today={today} />)}
           </div> : <p className="mt-3">In diesem Monat gibt es keine Kurse im Archiv.</p>
         ) : <p className="mt-3" role="status">Das Archiv konnte gerade nicht geladen werden.</p>}
       </section>
     );
   } else {
-    content = <ActiveCourses month={month} day={day} today={today} url={(dateMonth, date) => url("kurse", dateMonth, date)} />;
+    content = <BookedCourses requestedMonth={requestedMonth} day={day} today={today} url={(dateMonth, date) => url("kurse", dateMonth, date)} />;
   }
   const { year, month: monthNumber } = ymdToYearMonth(month);
 

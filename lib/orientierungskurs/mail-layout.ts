@@ -1,7 +1,7 @@
 import { escapeEmailHrefAttr, escapeHtml, type EmailDetailRow } from "@/lib/email/branded-html";
 import { COURSE_CONTACT_EMAIL } from "./config";
 
-type MailLink = { href: string; label: string };
+export type MailLink = { href: string; label: string };
 
 const closingGreeting = "Herzliche Grüße aus Bad Grönenbach";
 const signatureName = "Franz Dirscherl";
@@ -70,10 +70,11 @@ export function renderCourseNotification(options: {
   rows: EmailDetailRow[];
   afterRows?: string;
   link?: MailLink;
+  calendarLinks?: MailLink[];
   qrCodeCid?: string;
   signatureHasLogo: boolean;
 }): string {
-  const { subject, headline, message, rows, afterRows, link, qrCodeCid } = options;
+  const { subject, headline, message, rows, afterRows, link, calendarLinks, qrCodeCid } = options;
   const details = rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed; margin:0 0 20px;">
         ${rows.map(({ label, value }) => `<tr>
@@ -95,6 +96,14 @@ export function renderCourseNotification(options: {
   const qrCode = qrCodeCid
     ? `<img src="cid:${escapeHtml(qrCodeCid)}" width="140" height="140" alt="QR-Code zur Kursanmeldung" style="display:block; margin:0 0 16px; border:0;">`
     : "";
+  const calendar = calendarLinks?.length
+    ? `<div style="margin:0 0 20px;">
+        <p style="margin:0 0 4px;"><strong>Zum Kalender hinzufügen</strong></p>
+        ${calendarLinks.map(({ href, label }) =>
+          `<a href="${escapeEmailHrefAttr(href)}" style="display:inline-block; padding:5px 0; margin-right:14px; color:#0f4f68;">${escapeHtml(label)}</a>`,
+        ).join("\n")}
+      </div>`
+    : "";
 
   return renderCourseLetter(subject, `
     <h1 style="margin:0 0 20px; color:#143844; font-size:24px; line-height:1.25;">${escapeHtml(headline)}</h1>
@@ -103,5 +112,6 @@ export function renderCourseNotification(options: {
     ${afterRows ? renderCourseParagraphs(afterRows) : ""}
     ${links}
     ${qrCode}
+    ${calendar}
     ${renderCourseSignature(options.signatureHasLogo)}`);
 }
