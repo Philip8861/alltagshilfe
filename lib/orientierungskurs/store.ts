@@ -88,13 +88,6 @@ export async function findCourse(client: SupabaseClient, code: string): Promise<
   return error ? undefined : data as Booking | null;
 }
 
-export async function loadOnlineCoursesBetween(client: SupabaseClient, start: string, end: string): Promise<DashboardBooking[] | null> {
-  const { data, error } = await client.from(COURSE_BOOKINGS).select(DASHBOARD_BOOKING_FIELDS)
-    .eq("format", "online").is("cancelled_at", null).gte("slot_date", start).lte("slot_date", end)
-    .order("slot_date").order("slot_time");
-  return error ? null : data as DashboardBooking[];
-}
-
 export async function courseParticipantCount(client: SupabaseClient, courseId: string): Promise<number | null> {
   const { count, error } = await client.from(COURSE_PARTICIPANTS).select("id", { count: "exact", head: true })
     .eq("course_id", courseId).eq("waitlisted", false).is("cancelled_at", null);

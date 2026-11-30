@@ -24,7 +24,6 @@ import {
   recordCourseOutreach, reserveCourseOutreach, reserveCourseReminder, updateCourseOutreachNote,
 } from "@/lib/orientierungskurs/outreach";
 import { createRoomRentalEstimate, type RoomRentalEstimate } from "@/lib/orientierungskurs/rental-estimate";
-import { deliverOnlineInvitationIfDue } from "@/lib/orientierungskurs/online-invitations";
 import {
   COURSE_STAFF, courseParticipantCount, findCourse, loadCourseMonth, saveCourse, saveParticipant, sendCourseMailOnce,
 } from "@/lib/orientierungskurs/store";
@@ -104,7 +103,6 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   ]);
   const invitationSent = confirmationSent &&
     await sendCourseMailOnce(client, "share:" + course.id, () => sendShareableInvitation(client, course, url));
-  if (confirmationSent) await deliverOnlineInvitationIfDue(client, course, course.contact_email);
   return { ok: true, url, confirmationSent, invitationSent, teamNotificationSent };
 }
 
@@ -146,7 +144,6 @@ export async function registerCourseParticipant(input: CourseParticipantInput): 
       result === "waitlisted" ? sendCourseMailOnce(client, "waitlist:" + id, () => sendCourseWaitlistConfirmation(client, latest, email, firstName)) : true,
     notifyWhenFull(),
   ]);
-  if (result === "saved" && mailSent) await deliverOnlineInvitationIfDue(client, latest, email);
   return { ok: true, status, needsMailRetry: !mailSent };
 }
 

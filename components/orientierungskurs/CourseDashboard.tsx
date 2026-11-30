@@ -1,21 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { addDaysYmd, berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
+import { berlinTodayYmd, formatDateLongDe, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
 import { BOOKING_PATH, courseSiteOrigin, participationUrl } from "@/lib/orientierungskurs/config";
-import { ONLINE_INVITATION_LEAD_DAYS } from "@/lib/orientierungskurs/online-invitations";
 import { CourseTeamsRetry } from "./CourseTeamsRetry";
 import { infoAppointmentTimeLabel } from "@/lib/orientierungskurs/info-slots";
 import { loadInfoAppointments, type InfoAppointment } from "@/lib/orientierungskurs/info-store";
 import { loadCourseOutreach, loadSentCourseAddresses } from "@/lib/orientierungskurs/outreach";
 import {
   COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, FIRST_COURSE_DATE,
-  courseHoliday, courseTimeLabel, earliestCourseDate, startsInFuture, validCourseDate, validCourseMonth,
+  courseHoliday, courseTimeLabel, earliestCourseDate, validCourseDate, validCourseMonth,
 } from "@/lib/orientierungskurs/slots";
 import { COURSE_STAFF, loadCourseDashboard, type DashboardBooking, type Participant } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 import { CourseAccessForm, type CourseProfileOption } from "./CourseAccessForm";
 import { CourseManageForm } from "./CourseManageForm";
-import { CourseMeetingLinkForm } from "./CourseMeetingLinkForm";
 import { CourseOutreachPanel } from "./CourseOutreachPanel";
 import { CourseRescheduleForm } from "./CourseRescheduleForm";
 import { CourseSplitForm } from "./CourseSplitForm";
@@ -87,7 +85,6 @@ function CourseDetails({ course, open, origin, today }: {
           {waitlist.length > 0 && " · Warteliste (" + waitlist.length + ")"}
           {course.split_from && " · Folgetermin"}
           {course.teams_sync_pending && " · Teams-Abgleich offen"}
-          {!archived && course.slot_date >= today && course.format === "online" && !course.meeting_url && " · Meeting-Link fehlt"}
         </span>
       </summary>
       <div className="space-y-4 border-t border-[#d9e8eb] px-4 py-4">
@@ -100,11 +97,6 @@ function CourseDetails({ course, open, origin, today }: {
           ))}
         </dl>
         {course.teams_sync_pending && <CourseTeamsRetry id={course.id} />}
-        {!archived && course.format === "online" && !course.teams_meeting_id && !course.teams_sync_pending &&
-          startsInFuture(course.slot_date, course.slot_time) && (
-            <CourseMeetingLinkForm id={course.id} revision={course.revision} url={course.meeting_url}
-              sendDate={formatDateLongDe(addDaysYmd(course.slot_date, -ONLINE_INVITATION_LEAD_DAYS))} />
-          )}
         <CourseParticipantList title="Bestätigte Teilnehmende" participants={participants} />
         {waitlist.length > 0 && <CourseParticipantList title="Warteliste" participants={waitlist} />}
         {cancelled.length > 0 && <CourseParticipantList title="Abgemeldete Teilnehmende" participants={cancelled} />}
