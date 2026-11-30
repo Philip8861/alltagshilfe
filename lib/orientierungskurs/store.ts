@@ -8,6 +8,7 @@ export const COURSE_BOOKINGS = "orientierungskurs_bookings";
 export const COURSE_PARTICIPANTS = "orientierungskurs_participants";
 export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
+const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted)";
 
 export type Booking = CourseSlot & {
   id: string;
@@ -48,7 +49,7 @@ function monthEnd(month: string): string {
 
 export async function loadCourseDashboard(client: SupabaseClient, month: string): Promise<DashboardBooking[] | null> {
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .select("*,orientierungskurs_participants(id,first_name,last_name,email,waitlisted)")
+    .select("*," + PARTICIPANT_EMBED)
     .gte("slot_date", month + "-01").lte("slot_date", monthEnd(month))
     .order("slot_date").order("slot_time")
     .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
@@ -95,7 +96,7 @@ async function findBookingById(client: SupabaseClient, id: string) {
 
 export async function findDashboardBooking(client: SupabaseClient, id: string): Promise<DashboardBooking | null | undefined> {
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .select("*,orientierungskurs_participants(id,first_name,last_name,email,waitlisted)").eq("id", id)
+    .select("*," + PARTICIPANT_EMBED).eq("id", id)
     .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
     .order("first_name", { referencedTable: COURSE_PARTICIPANTS }).maybeSingle<DashboardBooking>();
   return error ? undefined : data;
