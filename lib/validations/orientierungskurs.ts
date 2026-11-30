@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { COURSE_TIMES, validCourseDate } from "@/lib/orientierungskurs/slots";
 import { INFO_APPOINTMENT_TIMES } from "@/lib/orientierungskurs/info-slots";
-import { isGermanIban, normalizeGermanIban } from "@/lib/orientierungskurs/room-rental";
+import { isGermanIban, normalizeGermanIban, ROOM_RENTAL_VAT_TREATMENTS } from "@/lib/orientierungskurs/room-rental";
 
 export const courseEmail = z.string().trim().max(254)
   .email("Bitte geben Sie eine gültige E-Mail-Adresse an.")
@@ -48,6 +48,7 @@ const roomRentalSchema = z.object({
   iban: z.string().max(160).transform(normalizeGermanIban)
     .refine(isGermanIban, "Bitte prüfen Sie Ihre deutsche IBAN (DE und 20 Ziffern)."),
   bank: requiredText(120, "Bitte geben Sie das Kreditinstitut an."),
+  vatTreatment: z.enum(ROOM_RENTAL_VAT_TREATMENTS).optional(),
 });
 
 export const publicCourseBookingSchema = z.discriminatedUnion("format", [

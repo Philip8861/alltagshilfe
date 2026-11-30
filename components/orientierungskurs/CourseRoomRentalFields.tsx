@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { isGermanIban, normalizeGermanIban, ROOM_RENTAL_PRICE, type CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
-import { CourseField } from "./ui";
+import {
+  isGermanIban, normalizeGermanIban, ROOM_RENTAL_PRICE, ROOM_RENTAL_VAT_TREATMENTS, type CourseRoomRental,
+} from "@/lib/orientierungskurs/room-rental";
+import { CourseField, courseField } from "./ui";
 
 type Bank = [code: string, name: string, city: string];
 
@@ -38,10 +40,22 @@ export function CourseRoomRentalFields({ value, onChange }: {
 
   return (
     <fieldset className="grid gap-3 rounded-lg border border-[#cfe2e7] p-3">
-      <legend className="px-1 font-semibold">Bankverbindung für die Raummiete</legend>
+      <legend className="px-1 font-semibold">Angaben zur Raummiete</legend>
       <p className="text-sm text-slate-700">
-        Für den bestuhlten Seminarraum halbtags erstellen wir einen Kostenvoranschlag über {ROOM_RENTAL_PRICE}.
+        Für den bestuhlten Seminarraum halbtags erstellen wir einen Kostenvoranschlag über insgesamt {ROOM_RENTAL_PRICE}.
       </p>
+      <label className="grid gap-1.5 text-sm font-bold text-slate-800">
+        Umsatzsteuer für die Raummiete
+        <select className={courseField + " font-normal"} name="rentalVatTreatment" required value={value.vatTreatment ?? ""}
+          onChange={(event) => onChange({
+            ...value, vatTreatment: ROOM_RENTAL_VAT_TREATMENTS.find((option) => option === event.target.value),
+          })}>
+          <option value="" disabled>Bitte wählen</option>
+          <option value="standard">19 % Umsatzsteuer sind enthalten</option>
+          <option value="no-display">Wir weisen keine Umsatzsteuer aus</option>
+          <option value="pending">Wir klären das noch</option>
+        </select>
+      </label>
       <CourseField label="Deutsche IBAN" name="rentalIban" required autoComplete="off" spellCheck={false}
         aria-invalid={invalid || undefined} aria-describedby={feedbackId} value={value.iban}
         onBlur={() => setIbanTouched(true)}

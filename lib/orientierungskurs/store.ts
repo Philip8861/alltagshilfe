@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { courseBookingSchema, courseParticipantSchema } from "@/lib/validations/orientierungskurs";
 import { newOnlineMeetingUrl } from "./config";
-import type { CourseRoomRental } from "./room-rental";
+import type { CourseRoomRental, RoomRentalVatTreatment } from "./room-rental";
 import { isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
 
 export const COURSE_BOOKINGS = "orientierungskurs_bookings";
@@ -11,7 +11,7 @@ export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted)";
 const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at";
-const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank";
+const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment";
 const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
 export type Booking = CourseSlot & {
@@ -38,7 +38,11 @@ export type Booking = CourseSlot & {
 export type Participant = { id: string; first_name: string; last_name: string; email: string; waitlisted: boolean };
 export type DashboardBooking = Booking & { orientierungskurs_participants: Participant[] };
 type BookingInput = z.output<typeof courseBookingSchema>;
-type PrivateBooking = Booking & { rent_iban: string | null; rent_bank: string | null };
+type PrivateBooking = Booking & {
+  rent_iban: string | null;
+  rent_bank: string | null;
+  rent_vat_treatment: Exclude<RoomRentalVatTreatment, "pending"> | null;
+};
 type CourseUpdateError = "taken" | "closed" | "online" | "storage" | "stale";
 
 export async function loadCourseMonth(client: SupabaseClient, month: string, exceptCourse?: string): Promise<CourseSlot[] | null> {
@@ -115,7 +119,13 @@ export async function saveCourse(
   outreachCode: string | null,
   roomRental?: CourseRoomRental,
 ): Promise<{ booking: Booking; roomRental?: CourseRoomRental } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
-  const fields = { ...bookingFields(input), rent_iban: roomRental?.iban ?? null, rent_bank: roomRental?.bank ?? null };
+  const vatTreatment = roomRental?.vatTreatment;
+  const fields = {
+    ...bookingFields(input),
+    rent_iban: roomRental?.iban ?? null,
+    rent_bank: roomRental?.bank ?? null,
+    rent_vat_treatment: vatTreatment === "pending" ? null : vatTreatment ?? null,
+  };
 
   async function existing(): Promise<PrivateBooking | null> {
     const { data } = await client.from(COURSE_BOOKINGS).select(BOOKING_RENTAL_FIELDS).eq("id", input.id).maybeSingle<PrivateBooking>();
@@ -123,8 +133,11 @@ export async function saveCourse(
     return data;
   }
 
-  function savedBooking({ rent_iban, rent_bank, ...booking }: PrivateBooking) {
-    return { booking, roomRental: rent_iban && rent_bank ? { iban: rent_iban, bank: rent_bank } : undefined };
+  function savedBooking({ rent_iban, rent_bank, rent_vat_treatment, ...booking }: PrivateBooking) {
+    return {
+      booking,
+      roomRental: rent_iban && rent_bank ? { iban: rent_iban, bank: rent_bank, vatTreatment: rent_vat_treatment ?? undefined } : undefined,
+    };
   }
 
   const saved = await existing();
