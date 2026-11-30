@@ -60,7 +60,7 @@ export function renderCourseParagraphs(text: string): string {
 }
 
 export function renderCourseButton({ href, label }: MailLink): string {
-  return `<a href="${escapeEmailHrefAttr(href)}" style="display:inline-block; padding:10px 15px; border:1px solid #c5dfe3; border-radius:6px; background-color:#edf6f7; color:#0f4f68; font-weight:bold; text-decoration:none;">${escapeHtml(label)}</a>`;
+  return `<a href="${escapeEmailHrefAttr(href)}" style="display:inline-block; padding:10px 15px; border:1px solid #0F4F68; border-radius:6px; background-color:#0F4F68; color:#ffffff; font-weight:bold; text-decoration:none;">${escapeHtml(label)}</a>`;
 }
 
 export function renderCourseNotification(options: {
