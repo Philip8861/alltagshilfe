@@ -2,9 +2,10 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { retryFollowupConfirmations, splitOrientationCourse } from "@/lib/actions/orientierungskurs-verwalten";
-import { COURSE_PARTICIPANT_LIMIT, COURSE_TIMES, courseTimeLabel, earliestCourseDate } from "@/lib/orientierungskurs/slots";
+import { COURSE_PARTICIPANT_LIMIT, COURSE_TIMES, courseTimeLabel, earliestCourseDate, isCourseWorkday } from "@/lib/orientierungskurs/slots";
 import type { Participant } from "@/lib/orientierungskurs/store";
-import { CourseField, courseButton, courseField, courseSecondary } from "./ui";
+import { useCourseFormFeedback } from "./form-feedback";
+import { CourseField, CourseFieldError, courseButton, courseField, courseSecondary } from "./ui";
 
 type SplitRequest = Parameters<typeof splitOrientationCourse>[0];
 
@@ -16,12 +17,16 @@ export function CourseSplitForm({ id, waiting, followup }: {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; message: string }>();
   const priorRequest = useRef<SplitRequest | null>(null);
+  const feedback = useCourseFormFeedback();
+  const timeFeedback = feedback.field("time");
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const date = String(data.get("date") ?? "");
     const time = String(data.get("time") ?? "");
+    setResult(undefined);
+    if (!feedback.check(event.currentTarget, date && !isCourseWorkday(date) ? { date: "Bitte wählen Sie einen Werktag ohne Feiertag." } : {})) return;
     const previous = priorRequest.current;
     const same = previous?.date === date && previous.time === time && previous.participantIds.join() === selected.join();
     const request = same ? previous : { sourceId: id, followupId: crypto.randomUUID(), date, time, participantIds: selected };
@@ -52,17 +57,19 @@ export function CourseSplitForm({ id, waiting, followup }: {
         }
       })}>Offene Teilnahmebestätigungen versenden</button>}
       {open && waiting.length > 0 && (
-        <form onSubmit={submit} className="space-y-3 rounded-xl border border-[#cfe2e7] p-3" aria-busy={pending}>
+        <form noValidate onSubmit={submit} onChange={feedback.onChange} className="space-y-3 rounded-xl border border-[#cfe2e7] p-3" aria-busy={pending}>
           <fieldset disabled={pending} className="space-y-3">
             <legend className="mb-2 font-extrabold text-[#123947]">Folgetermin für die Warteliste</legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              <CourseField label="Datum des Folgetermins" name="date" type="date" min={earliestCourseDate()} required />
+              <CourseField label="Datum des Folgetermins" name="date" type="date" min={earliestCourseDate()} required {...feedback.field("date")} />
               <label className="grid gap-1.5 text-sm font-bold">
                 Uhrzeit des Folgetermins
-                <select name="time" className={courseField} defaultValue="" required>
+                <select name="time" className={courseField} defaultValue="" required aria-invalid={Boolean(timeFeedback.error) || undefined}
+                  aria-describedby={timeFeedback.errorId}>
                   <option value="" disabled>Bitte wählen</option>
                   {COURSE_TIMES.map((time) => <option key={time} value={time}>{courseTimeLabel(time)}</option>)}
                 </select>
+                <CourseFieldError {...timeFeedback} />
               </label>
             </div>
             <p className="text-sm">Wählen Sie bis zu {COURSE_PARTICIPANT_LIMIT} Personen für den Folgetermin aus. Diese erhalten eine neue Teilnahmebestätigung.</p>

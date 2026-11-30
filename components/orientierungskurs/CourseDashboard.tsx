@@ -23,6 +23,7 @@ export type CourseDashboardSearch = { month?: string; day?: string; bereich?: st
 const sections = [
   { id: "kurse", label: "Gebuchte Kurse" },
   { id: "versand", label: "Einladungen & Versand" },
+  { id: "status", label: "Kurs Status" },
   { id: "infogespraeche", label: "Infogespräche" },
   { id: "archiv", label: "Archiv" },
   { id: "zugriff", label: "Zugriffsverwaltung" },
@@ -208,7 +209,7 @@ async function BookedCourses({ requestedMonth, day, today, url }: {
                 <Link href={url(month, date)} aria-current={date === day ? "date" : undefined}
                   aria-label={formatDateLongDe(date) + ", " + count + (count === 1 ? " Kurs" : " Kurse")}
                   className={"flex min-h-11 flex-col items-center justify-center rounded-lg text-sm font-extrabold leading-tight " +
-                    (date === day ? "bg-[#0F4F68] text-white" : "bg-[#e8f3f5] text-[#0F4F68] hover:bg-[#d9ecef]")}>
+                    (date === day ? "bg-[#ffd1aa] text-[#50270e]" : "bg-[#fff2e6] text-[#663812] hover:bg-[#ffe5cf]")}>
                   {Number(date.slice(-2))}<span aria-hidden="true" className="text-[10px] font-semibold">{count} {count === 1 ? "Kurs" : "Kurse"}</span>
                 </Link>
               ) : (
@@ -254,10 +255,12 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
     const outreach = client ? await loadCourseOutreach(client) : null;
     content = (
       <>
-        <InviteEmployerForm />
-        <CourseOutreachPanel entries={outreach} dashboardPath={root} today={today} />
+        <InviteEmployerForm sentAddresses={outreach?.filter((entry) => entry.status === "sent").map((entry) => entry.email) ?? []} />
+        <Link id="versandprotokoll" className={courseSecondary} href={url("status")}>Zum Kurs Status</Link>
       </>
     );
+  } else if (section === "status") {
+    content = <CourseOutreachPanel entries={client ? await loadCourseOutreach(client) : null} dashboardPath={root} today={today} />;
   } else if (section === "zugriff") {
     content = <CourseAccessSection />;
   } else if (section === "infogespraeche") {
@@ -292,7 +295,7 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
       <nav className="flex flex-wrap gap-2" aria-label="Verwaltungsbereiche der Pflegekurse">
         {tabs.map(({ id, label }) => (
           <Link key={id} href={url(id)} aria-current={id === section ? "page" : undefined}
-            className={courseSecondary + (id === section ? " border-[#0F4F68] !bg-[#0F4F68] !text-white" : "")}>
+            className={courseSecondary + (id === section ? " !border-[#cf8b50] !bg-[#ffdfc0] !text-[#50270e]" : "")}>
             {label}
           </Link>
         ))}

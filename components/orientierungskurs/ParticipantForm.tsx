@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { registerCourseParticipant } from "@/lib/actions/orientierungskurs";
 import { COURSE_WAITLIST_MESSAGE } from "@/lib/orientierungskurs/slots";
-import { type CourseParticipantInput } from "@/lib/validations/orientierungskurs";
+import { courseParticipantSchema, type CourseParticipantInput } from "@/lib/validations/orientierungskurs";
+import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
 import { CourseField, CourseFormPrivacy, CourseHoneypot, courseButton } from "./ui";
 
 type Success = Extract<Awaited<ReturnType<typeof registerCourseParticipant>>, { ok: true }>;
@@ -14,6 +15,7 @@ export function ParticipantForm({ code, waitlist }: { code: string; waitlist: bo
   const [pending, startTransition] = useTransition();
   const request = useRef<CourseParticipantInput | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const feedback = useCourseFormFeedback();
   const registered = Boolean(success);
   useEffect(() => { if (registered) heading.current?.focus(); }, [registered]);
 
@@ -32,6 +34,7 @@ export function ParticipantForm({ code, waitlist }: { code: string; waitlist: bo
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setMessage("");
     const form = new FormData(event.currentTarget);
     const fields = {
       code, firstName: String(form.get("firstName") ?? "").trim(), lastName: String(form.get("lastName") ?? "").trim(),
@@ -40,7 +43,9 @@ export function ParticipantForm({ code, waitlist }: { code: string; waitlist: bo
     const previous = request.current;
     const id = previous && previous.email === fields.email && previous.firstName === fields.firstName &&
       previous.lastName === fields.lastName ? previous.id : crypto.randomUUID();
-    request.current = { ...fields, id };
+    const parsed = courseParticipantSchema.safeParse({ ...fields, id });
+    if (!feedback.check(event.currentTarget, parsed.success ? {} : courseFieldErrors(parsed.error.issues)) || !parsed.success) return;
+    request.current = parsed.data;
     submit(request.current);
   }
 
@@ -67,15 +72,15 @@ export function ParticipantForm({ code, waitlist }: { code: string; waitlist: bo
     );
   }
   return (
-    <form className="space-y-4" onSubmit={onSubmit} aria-busy={pending}>
+    <form noValidate className="space-y-4" onSubmit={onSubmit} onChange={feedback.onChange} aria-busy={pending}>
       {alert}
       {waitlist && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">{COURSE_WAITLIST_MESSAGE}</p>}
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-3 text-xl font-extrabold text-[#123947]">Ihre Kontaktdaten</legend>
-        <CourseField label="Vorname" name="firstName" autoComplete="given-name" maxLength={80} required />
-        <CourseField label="Nachname" name="lastName" autoComplete="family-name" maxLength={80} required />
+        <CourseField label="Vorname" name="firstName" autoComplete="given-name" maxLength={80} required {...feedback.field("firstName")} />
+        <CourseField label="Nachname" name="lastName" autoComplete="family-name" maxLength={80} required {...feedback.field("lastName")} />
         <div className="sm:col-span-2">
-          <CourseField label="E-Mail-Adresse" name="email" type="email" autoComplete="email" maxLength={254} required />
+          <CourseField label="E-Mail-Adresse" name="email" type="email" autoComplete="email" maxLength={254} required {...feedback.field("email")} />
         </div>
         <CourseHoneypot />
       </fieldset>

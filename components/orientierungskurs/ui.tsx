@@ -2,35 +2,50 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { WEEKDAY_HEADERS_DE, addMonths, monthLabelDe, ymdToYearMonth } from "@/lib/betrieblich-info-termin/slots";
 import { courseMonthDates } from "@/lib/orientierungskurs/slots";
 import type { CourseContactSalutation } from "@/lib/validations/orientierungskurs";
+import type { CourseFieldFeedback } from "./form-feedback";
 
-export const courseButton = "inline-flex min-h-11 items-center justify-center rounded-xl bg-[#0F4F68] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0b3c50] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F4F68] disabled:opacity-50";
+const courseButtonBase = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50";
+export const courseButton = courseButtonBase + " border border-[#df9e66] bg-[#ffdfc0] text-[#50270e] hover:bg-[#ffd1aa] focus-visible:outline-[#ad4508]";
+export const courseResendButton = courseButtonBase + " bg-[#ad4508] text-white hover:bg-[#923805] focus-visible:outline-[#ad4508]";
+export const courseDangerButton = courseButtonBase + " bg-red-800 text-white hover:bg-red-900 focus-visible:outline-red-800";
 export const courseSecondary = "inline-flex min-h-11 items-center justify-center rounded-xl border border-[#9ebec9] bg-white px-4 py-2 text-sm font-bold text-[#0F4F68] hover:bg-[#eef7f8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40";
-export const courseField = "min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-[#0F4F68] focus:outline focus:outline-2 focus:outline-[#0F4F68]";
+export const courseField = "min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-[#0F4F68] focus:outline focus:outline-2 focus:outline-[#0F4F68] aria-[invalid=true]:border-red-700";
 export const courseCard = "rounded-2xl border border-[#cfe2e7] bg-white p-4 shadow-sm sm:p-6";
 
-export function CourseField({ label, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+export function CourseFieldError({ error, errorId }: CourseFieldFeedback) {
+  return error ? <span id={errorId} className="block text-sm font-semibold text-red-800">{error}</span> : null;
+}
+
+export function CourseField({ label, error, errorId, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string } & CourseFieldFeedback) {
   return (
-    <label className="grid gap-1.5 text-sm font-bold text-slate-800">
-      <span>{label}</span>
-      <input className={courseField + " font-normal"} {...input} />
-    </label>
+    <div className="grid content-start gap-1.5">
+      <label className="grid gap-1.5 text-sm font-bold text-slate-800">
+        <span>{label}</span>
+        <input className={courseField + " font-normal"} {...input}
+          aria-invalid={error ? true : input["aria-invalid"]}
+          aria-describedby={[input["aria-describedby"], errorId].filter(Boolean).join(" ") || undefined} />
+      </label>
+      <CourseFieldError error={error} errorId={errorId} />
+    </div>
   );
 }
 
-export function CourseSalutationField({ value, onChange }: {
+export function CourseSalutationField({ value, onChange, error, errorId }: {
   value: CourseContactSalutation | "";
   onChange: (value: CourseContactSalutation | "") => void;
-}) {
+} & CourseFieldFeedback) {
   return (
     <label className="grid gap-1.5 text-sm font-bold text-slate-800">
       Anrede für die Bestätigung
       <select className={courseField + " font-normal"} name="salutation" required value={value}
+        aria-invalid={Boolean(error) || undefined} aria-describedby={errorId}
         onChange={(event) => onChange(event.target.value as CourseContactSalutation | "")}>
         <option value="" disabled>Bitte wählen</option>
         <option value="frau">Frau</option>
         <option value="herr">Herr</option>
         <option value="unknown">Allgemeine Anrede</option>
       </select>
+      <CourseFieldError error={error} errorId={errorId} />
     </label>
   );
 }

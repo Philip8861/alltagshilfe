@@ -11,7 +11,7 @@ import {
 } from "./config";
 import { buildEmployerInvitation } from "./employer-invitation";
 import { INFO_APPOINTMENT_DURATION_MINUTES, infoAppointmentTimeLabel } from "./info-slots";
-import { ROOM_RENTAL_PRICE } from "./room-rental";
+import type { RoomRentalEstimate } from "./rental-estimate";
 import type { InfoAppointment } from "./info-store";
 import { COURSE_SIGNATURE_LOGO_CID, COURSE_SIGNATURE_TEXT, renderCourseNotification, type MailLink } from "./mail-layout";
 import { COURSE_DURATION_MINUTES, COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
@@ -120,7 +120,7 @@ function companyRows(course: Booking): EmailDetailRow[] {
   ];
 }
 
-export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: Booking, origin: string, estimate?: SendInternalMailAttachment) {
+export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: Booking, origin: string, estimate?: RoomRentalEstimate) {
   const results = await Promise.all(COURSE_TEAM.map(({ email }) =>
     sendCourseMailOnce(client, "book-team:" + course.id + ":" + email, () => sendCourseMail(client, {
       to: email,
@@ -128,9 +128,9 @@ export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: 
       headline: course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
       message: "Die Buchung ist in der Pflegekursverwaltung erfasst.",
       rows: [...courseRows(course), ...venueRows(course), ...companyRows(course),
-        ...(estimate ? [{ label: "Raummiete laut Kostenvoranschlag", value: ROOM_RENTAL_PRICE }] : [])],
+        ...(estimate ? [{ label: "Raummiete laut Kostenvoranschlag", value: estimate.priceLabel }] : [])],
       calendarLinks: courseCalendarLinks(course),
-      attachments: estimate ? [estimate] : undefined,
+      attachments: estimate ? [estimate.attachment] : undefined,
       link: {
         href: new URL("/partner/pflegekurse?bereich=kurse&month=" + course.slot_date.slice(0, 7) +
           "&day=" + course.slot_date + "#kurs-" + course.registration_code, origin).href,
@@ -188,7 +188,7 @@ function formalGreeting(salutation?: "frau" | "herr" | null, lastName?: string |
   return (salutation === "frau" ? "Sehr geehrte Frau " : "Sehr geehrter Herr ") + lastName + ",";
 }
 
-export function sendBookingConfirmation(client: SupabaseClient, course: Booking, estimate?: SendInternalMailAttachment) {
+export function sendBookingConfirmation(client: SupabaseClient, course: Booking, estimate?: RoomRentalEstimate) {
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
   return sendCourseMail(client, {
     to: course.contact_email,
@@ -197,9 +197,9 @@ export function sendBookingConfirmation(client: SupabaseClient, course: Booking,
     message: greeting + "\n\nhiermit bestätigen wir Ihnen die Buchung des kostenlosen Kurses „" + COURSE_TITLE + "“.",
     rows: [...courseRows(course), ...venueRows(course), ...companyRows(course)],
     calendarLinks: courseCalendarLinks(course),
-    attachments: estimate ? [estimate] : undefined,
+    attachments: estimate ? [estimate.attachment] : undefined,
     afterRows: [
-      ...(estimate ? ["Den Kostenvoranschlag über " + ROOM_RENTAL_PRICE + " für die Raummiete finden Sie im Anhang."] : []),
+      ...(estimate ? ["Den Kostenvoranschlag für die Raummiete über " + estimate.priceLabel + " finden Sie im Anhang."] : []),
       "Wie geht es weiter?",
       "In einer zweiten E-Mail erhalten Sie eine Einladung, die Sie direkt an Ihre Mitarbeitenden weiterleiten können. Die PDF im Anhang können Sie auch ausdrucken und aushängen. Interessierte melden sich über den Link oder QR-Code direkt und kostenlos an.",
       "Pro Termin stehen " + COURSE_PARTICIPANT_LIMIT + " Plätze zur Verfügung. Sobald alle Plätze vergeben sind, benachrichtigen wir Sie per E-Mail. Weitere Interessierte können sich auf die Warteliste setzen lassen.",
@@ -336,6 +336,6 @@ export function sendCourseReminderDueNotice(client: SupabaseClient, to: string, 
     headline: "Seit 14 Tagen ist keine passende Buchung erfasst",
     message: "Ihr könnt im Versandprotokoll die Zuordnung prüfen und bei Bedarf eine Erinnerung auslösen.",
     rows: [{ label: "Eingeladene Adresse", value: contact }, { label: "Erste Einladung", value: date }],
-    link: { href: new URL("/partner/pflegekurse?bereich=versand#versandprotokoll", origin).href, label: "Zum Versandprotokoll" },
+    link: { href: new URL("/partner/pflegekurse?bereich=status#versandprotokoll", origin).href, label: "Zum Kurs Status" },
   });
 }

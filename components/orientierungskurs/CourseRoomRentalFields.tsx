@@ -2,15 +2,18 @@
 
 import { useEffect, useId, useState } from "react";
 import {
-  isGermanIban, normalizeGermanIban, ROOM_RENTAL_PRICE, ROOM_RENTAL_VAT_TREATMENTS, type CourseRoomRental,
+  isGermanIban, normalizeGermanIban, roomRentalAmounts, ROOM_RENTAL_NET_CENTS, ROOM_RENTAL_VAT_TREATMENTS, type CourseRoomRental,
 } from "@/lib/orientierungskurs/room-rental";
-import { CourseField, courseField } from "./ui";
+import type { CourseFieldFeedback } from "./form-feedback";
+import { CourseField, CourseFieldError, courseField } from "./ui";
 
 type Bank = [code: string, name: string, city: string];
 
-export function CourseRoomRentalFields({ value, onChange }: {
+export function CourseRoomRentalFields({ value, onChange, field, clear }: {
   value: CourseRoomRental;
   onChange: (value: CourseRoomRental) => void;
+  field: (name: string) => CourseFieldFeedback;
+  clear: (name: string) => void;
 }) {
   const [banks, setBanks] = useState<Bank[]>([]);
   const [ibanTouched, setIbanTouched] = useState(false);
@@ -37,39 +40,48 @@ export function CourseRoomRentalFields({ value, onChange }: {
     }
   }
   const invalid = Boolean(value.iban) && (value.iban.length > 22 || (ibanTouched && !isGermanIban(value.iban)));
+  const vat = field("rentalVatTreatment");
+  const iban = field("rentalIban");
+  const amounts = roomRentalAmounts(ROOM_RENTAL_NET_CENTS, value.vatTreatment);
 
   return (
     <fieldset className="grid gap-3 rounded-lg border border-[#cfe2e7] p-3">
       <legend className="px-1 font-semibold">Angaben zur Raummiete</legend>
       <p className="text-sm text-slate-700">
-        Für den bestuhlten Seminarraum halbtags erstellen wir einen Kostenvoranschlag über insgesamt {ROOM_RENTAL_PRICE}.
+        Die halbtägige Raummiete beträgt {amounts.net} vor Umsatzsteuer.
       </p>
       <label className="grid gap-1.5 text-sm font-bold text-slate-800">
         Umsatzsteuer für die Raummiete
         <select className={courseField + " font-normal"} name="rentalVatTreatment" required value={value.vatTreatment ?? ""}
+          aria-invalid={Boolean(vat.error) || undefined} aria-describedby={vat.errorId}
           onChange={(event) => onChange({
             ...value, vatTreatment: ROOM_RENTAL_VAT_TREATMENTS.find((option) => option === event.target.value),
           })}>
           <option value="" disabled>Bitte wählen</option>
-          <option value="standard">19 % Umsatzsteuer sind enthalten</option>
+          <option value="standard">19 % Umsatzsteuer kommen hinzu</option>
           <option value="no-display">Wir weisen keine Umsatzsteuer aus</option>
           <option value="pending">Wir klären das noch</option>
         </select>
+        <CourseFieldError {...vat} />
       </label>
+      {value.vatTreatment === "standard" && <p className="text-sm font-semibold text-slate-800">
+        {amounts.net} netto + {amounts.vat} Umsatzsteuer = {amounts.total} brutto.
+      </p>}
       <CourseField label="Deutsche IBAN" name="rentalIban" required autoComplete="off" spellCheck={false}
-        aria-invalid={invalid || undefined} aria-describedby={feedbackId} value={value.iban}
+        aria-invalid={invalid || undefined} aria-describedby={iban.error ? undefined : feedbackId} value={value.iban}
         onBlur={() => setIbanTouched(true)}
-        onChange={(event) => onChange({ ...value, iban: normalizeGermanIban(event.target.value) })} />
-      <p id={feedbackId} className={invalid ? "text-sm text-red-800" : "text-sm text-slate-700"}>
+        onChange={(event) => onChange({ ...value, iban: normalizeGermanIban(event.target.value) })} {...iban} />
+      {!iban.error && <p id={feedbackId} className={invalid ? "text-sm text-red-800" : "text-sm text-slate-700"}>
         {invalid ? "Die deutsche IBAN muss mit DE beginnen, 22 Zeichen haben und eine gültige Prüfziffer enthalten."
           : "DE und 20 Ziffern. Leerzeichen werden entfernt."}
-      </p>
+      </p>}
       <CourseField label="Kreditinstitut" name="rentalBank" required maxLength={120} list={banksId}
-        autoComplete="off" value={value.bank} onChange={(event) => onChange({ ...value, bank: event.target.value })} />
+        autoComplete="off" value={value.bank} onChange={(event) => onChange({ ...value, bank: event.target.value })}
+        {...field("rentalBank")} />
       <datalist id={banksId}>{[...suggestions].map((name) => <option key={name} value={name} />)}</datalist>
       {!value.bank && namedBank && (
         <button type="button" className="w-fit text-sm font-semibold text-[#0F4F68] underline"
-          onClick={() => onChange({ ...value, bank: namedBank[1] + " · " + namedBank[2] })}>
+          onClick={() => { onChange({ ...value, bank: namedBank[1] + " · " + namedBank[2] }); clear("rentalBank"); }}>
           {namedBank[1]} · {namedBank[2]} übernehmen
         </button>
       )}

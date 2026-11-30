@@ -5,7 +5,8 @@ import { bookCourseInfoAppointment, getCourseInfoAvailability } from "@/lib/acti
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { infoAppointmentTimeLabel } from "@/lib/orientierungskurs/info-slots";
 import { courseHoliday } from "@/lib/orientierungskurs/slots";
-import type { CourseInfoAppointmentInput } from "@/lib/validations/orientierungskurs";
+import { courseInfoAppointmentSchema, type CourseInfoAppointmentInput } from "@/lib/validations/orientierungskurs";
+import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
 import {
   adjacentMonth, CourseCalendar, CourseField, CourseFormPrivacy, CourseHoneypot, courseButton, courseCard, courseSecondary,
 } from "./ui";
@@ -23,6 +24,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
   const [pending, startTransition] = useTransition();
   const request = useRef<CourseInfoAppointmentInput | undefined>(undefined);
   const confirmationHeading = useRef<HTMLHeadingElement>(null);
+  const feedback = useCourseFormFeedback();
   const confirmed = Boolean(confirmation);
 
   useEffect(() => {
@@ -68,6 +70,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setMessage("");
     if (!calendar?.ok || !calendar.times[date]?.includes(time)) return;
     const form = new FormData(event.currentTarget);
     const field = (name: string) => String(form.get(name) ?? "").trim();
@@ -78,7 +81,9 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
     const previous = request.current;
     const id = previous && JSON.stringify({ ...previous, id: "" }) === JSON.stringify({ ...details, id: "" })
       ? previous.id : crypto.randomUUID();
-    request.current = { ...details, id };
+    const parsed = courseInfoAppointmentSchema.safeParse({ ...details, id });
+    if (!feedback.check(event.currentTarget, parsed.success ? {} : courseFieldErrors(parsed.error.issues)) || !parsed.success) return;
+    request.current = parsed.data;
     send(request.current);
   }
 
@@ -103,7 +108,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
   }
 
   return (
-    <form onSubmit={onSubmit} className={courseCard + " space-y-5"} aria-busy={pending}>
+    <form noValidate onSubmit={onSubmit} onChange={feedback.onChange} className={courseCard + " space-y-5"} aria-busy={pending}>
       <div>
         <h2 className="text-2xl font-extrabold text-[#123947]">Tag und Uhrzeit wählen</h2>
         <p className="mt-2 text-sm text-slate-700">Startzeiten von 08:00 bis 16:00 Uhr, Montag bis Freitag. Feiertage sind gesperrt.</p>
@@ -121,7 +126,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
               <button type="button" aria-pressed={day === date} title={holiday}
                 aria-label={formatDateLongDe(day) + (holiday ? ", " + holiday : "")}
                 className={"min-h-11 w-full rounded-lg text-sm font-bold focus-visible:outline focus-visible:outline-2 disabled:text-slate-500 " +
-                  (holiday ? "bg-amber-50" : day === date ? "bg-[#0F4F68] text-white" : "enabled:bg-[#edf6f8] enabled:text-[#0F4F68]")}
+                  (holiday ? "bg-amber-50" : day === date ? "bg-[#ffd1aa] text-[#50270e]" : "enabled:bg-[#fff2e6] enabled:text-[#663812]")}
                 disabled={pending || !calendar?.ok || !calendar.times[day]?.length}
                 onClick={() => { setDate(day); setTime(""); }}>
                 {Number(day.slice(-2))}
@@ -145,7 +150,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
               <legend className="mb-2 font-extrabold text-[#123947]">{formatDateLongDe(date)}</legend>
               <div className="grid grid-cols-2 gap-2">
                 {calendar.times[date]?.map((slot) => (
-                  <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#a8c6d1] bg-white px-2 text-sm font-bold text-[#0F4F68] has-[:checked]:bg-[#dbeef2]">
+                  <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#e4b188] bg-[#fff4e8] px-2 text-sm font-bold text-[#663812] has-[:checked]:bg-[#ffdfc0]">
                     <input name="time" type="radio" value={slot} checked={slot === time} className="accent-[#0F4F68]"
                       onChange={() => setTime(slot)} />
                     {slot} Uhr
@@ -160,10 +165,10 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
 
       <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-3 text-xl font-extrabold text-[#123947]">Ihre Kontaktdaten für den Rückruf</legend>
-        <CourseField label="Vor- und Nachname" name="contactName" autoComplete="name" required maxLength={120} />
-        <CourseField label="Firma (optional)" name="company" autoComplete="organization" maxLength={160} />
-        <CourseField label="E-Mail-Adresse" name="email" type="email" autoComplete="email" required maxLength={254} />
-        <CourseField label="Telefonnummer für den Rückruf" name="phone" type="tel" autoComplete="tel" required maxLength={40} />
+        <CourseField label="Vor- und Nachname" name="contactName" autoComplete="name" required maxLength={120} {...feedback.field("contactName")} />
+        <CourseField label="Firma (optional)" name="company" autoComplete="organization" maxLength={160} {...feedback.field("company")} />
+        <CourseField label="E-Mail-Adresse" name="email" type="email" autoComplete="email" required maxLength={254} {...feedback.field("email")} />
+        <CourseField label="Telefonnummer für den Rückruf" name="phone" type="tel" autoComplete="tel" required maxLength={40} {...feedback.field("phone")} />
         <CourseHoneypot />
       </fieldset>
       <CourseFormPrivacy />

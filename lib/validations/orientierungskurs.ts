@@ -44,7 +44,7 @@ const publicBookingFields = bookingFields.extend({
   contactGreeting: z.object({ salutation: personalSalutation, lastName: salutationLastName }),
 });
 const optionalRoom = z.string().trim().max(100).optional();
-const roomRentalSchema = z.object({
+export const courseRoomRentalSchema = z.object({
   iban: z.string().max(160).transform(normalizeGermanIban)
     .refine(isGermanIban, "Bitte prüfen Sie Ihre deutsche IBAN (DE und 20 Ziffern)."),
   bank: requiredText(120, "Bitte geben Sie das Kreditinstitut an."),
@@ -54,7 +54,7 @@ const roomRentalSchema = z.object({
 export const publicCourseBookingSchema = z.discriminatedUnion("format", [
   publicBookingFields.extend({
     format: z.literal("onsite"), trainingAddress: coursePostalAddress.optional(), room: optionalRoom,
-    roomRental: roomRentalSchema.optional(),
+    roomRental: courseRoomRentalSchema.optional(),
   }),
   publicBookingFields.extend({ format: z.literal("online") }),
 ]);

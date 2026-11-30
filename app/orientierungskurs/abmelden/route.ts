@@ -45,8 +45,8 @@ function page({ status = 200, message, confirmed = false, showForm = false, code
             border: 1px solid #cfe2e7; border-radius: 16px; background: #fff; }
           h1 { margin: 8px 0 12px; font-size: clamp(25px, 6vw, 34px); line-height: 1.2; }
           p { margin: 0 0 16px; } .brand { font-weight: 700; color: #0f4f68; }
-          button { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 10px;
-            background: #0f4f68; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+          button { min-height: 44px; padding: 10px 18px; border: 1px solid #df9e66; border-radius: 10px;
+            background: #ffdfc0; color: #50270e; font: inherit; font-weight: 700; cursor: pointer; }
           button:disabled { opacity: 0.55; cursor: default; }
           :focus-visible { outline: 2px solid #0f4f68; outline-offset: 3px; }
           [role=alert] { color: #912c2c; } #invalid-link { margin: 16px 0 0; }

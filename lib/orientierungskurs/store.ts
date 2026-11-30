@@ -2,7 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { courseBookingSchema, courseParticipantSchema } from "@/lib/validations/orientierungskurs";
 import { newOnlineMeetingUrl } from "./config";
-import type { CourseRoomRental, RoomRentalVatTreatment } from "./room-rental";
+import {
+  LEGACY_ROOM_RENTAL_NET_CENTS_WITH_VAT, ROOM_RENTAL_NET_CENTS,
+  type BookedRoomRental, type CourseRoomRental, type RoomRentalVatTreatment,
+} from "./room-rental";
 import { isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
 
 export const COURSE_BOOKINGS = "orientierungskurs_bookings";
@@ -11,7 +14,7 @@ export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted,cancelled_at)";
 const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at";
-const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment";
+const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment,rent_net_cents";
 const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
 export type Booking = CourseSlot & {
@@ -42,6 +45,7 @@ type PrivateBooking = Booking & {
   rent_iban: string | null;
   rent_bank: string | null;
   rent_vat_treatment: Exclude<RoomRentalVatTreatment, "pending"> | null;
+  rent_net_cents: number | null;
 };
 type CourseUpdateError = "taken" | "closed" | "online" | "storage" | "stale";
 
@@ -133,7 +137,7 @@ export async function saveCourse(
   meetingUrl: string | null,
   outreachCode: string | null,
   roomRental?: CourseRoomRental,
-): Promise<{ booking: Booking; roomRental?: CourseRoomRental } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
+): Promise<{ booking: Booking; roomRental?: BookedRoomRental } | { error: "taken" | "past" | "closed" | "online" | "storage" }> {
   const vatTreatment = roomRental?.vatTreatment;
   const fields = {
     ...bookingFields(input),
@@ -148,10 +152,12 @@ export async function saveCourse(
     return data;
   }
 
-  function savedBooking({ rent_iban, rent_bank, rent_vat_treatment, ...booking }: PrivateBooking) {
+  function savedBooking({ rent_iban, rent_bank, rent_vat_treatment, rent_net_cents, ...booking }: PrivateBooking) {
+    const netCents = rent_net_cents ?? (rent_vat_treatment === "standard" ? LEGACY_ROOM_RENTAL_NET_CENTS_WITH_VAT : ROOM_RENTAL_NET_CENTS);
     return {
       booking,
-      roomRental: rent_iban && rent_bank ? { iban: rent_iban, bank: rent_bank, vatTreatment: rent_vat_treatment ?? undefined } : undefined,
+      roomRental: rent_iban && rent_bank
+        ? { iban: rent_iban, bank: rent_bank, vatTreatment: rent_vat_treatment ?? undefined, netCents } : undefined,
     };
   }
 
@@ -162,7 +168,9 @@ export async function saveCourse(
   if (input.format === "online" && !meetingUrl) return { error: "online" };
 
   const { data, error } = await client.from(COURSE_BOOKINGS)
-    .insert({ id: input.id, ...fields, meeting_url: meetingUrl, outreach_code: outreachCode }).select(BOOKING_RENTAL_FIELDS).single<PrivateBooking>();
+    .insert({ id: input.id, ...fields, meeting_url: meetingUrl, outreach_code: outreachCode,
+      rent_net_cents: roomRental ? ROOM_RENTAL_NET_CENTS : null })
+    .select(BOOKING_RENTAL_FIELDS).single<PrivateBooking>();
   if (!error) return savedBooking(data);
   if (error.code === "23505" || error.code === "23P01") {
     const repeated = await existing();

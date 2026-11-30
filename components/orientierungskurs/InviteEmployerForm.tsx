@@ -2,9 +2,11 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { inviteCourseEmployer } from "@/lib/actions/orientierungskurs";
-import { CourseField, courseButton, courseCard, courseField } from "./ui";
+import { courseInvitationSchema } from "@/lib/validations/orientierungskurs";
+import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
+import { CourseField, CourseFieldError, courseButton, courseCard, courseField, courseResendButton } from "./ui";
 
-export function InviteEmployerForm() {
+export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] }) {
   const [email, setEmail] = useState("");
   const [salutation, setSalutation] = useState<"" | "frau" | "herr">("");
   const [lastName, setLastName] = useState("");
@@ -12,20 +14,26 @@ export function InviteEmployerForm() {
   const [result, setResult] = useState<Awaited<ReturnType<typeof inviteCourseEmployer>>>();
   const [pending, startTransition] = useTransition();
   const request = useRef<Parameters<typeof inviteCourseEmployer>[0] | null>(null);
+  const [recentlySent, setRecentlySent] = useState<string[]>([]);
+  const feedback = useCourseFormFeedback();
+  const address = email.trim().toLowerCase();
+  const resend = Boolean(address && (sentAddresses.includes(address) || recentlySent.includes(address)));
+  const salutationFeedback = feedback.field("salutation");
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const address = email.trim().toLowerCase();
+    setResult(undefined);
     const recipient = nameUnknown
       ? { kind: "unknown" as const }
-      : salutation && lastName.trim() ? { kind: "named" as const, salutation, lastName: lastName.trim() } : null;
-    if (!recipient) {
-      setResult({ ok: false, message: "Bitte geben Sie Anrede und Nachname an oder wählen Sie „Nicht bekannt“." });
-      return;
-    }
+      : { kind: "named" as const, salutation, lastName: lastName.trim() };
+    const parsed = courseInvitationSchema.safeParse({ email: address, recipient, id: crypto.randomUUID(), resend });
+    const errors = parsed.success ? {} : courseFieldErrors(parsed.error.issues, {
+      "recipient.salutation": "salutation", "recipient.lastName": "lastName",
+    });
+    if (!feedback.check(event.currentTarget, errors) || !parsed.success) return;
     const previous = request.current;
-    const input = previous && !previous.resend && previous.email === address && JSON.stringify(previous.recipient) === JSON.stringify(recipient)
-      ? previous : { email: address, recipient, id: crypto.randomUUID() };
+    const input = previous && Boolean(previous.resend) === resend && previous.email === address &&
+      JSON.stringify(previous.recipient) === JSON.stringify(parsed.data.recipient) ? previous : parsed.data;
     send(input);
   }
 
@@ -36,6 +44,9 @@ export function InviteEmployerForm() {
       try {
         const response = await inviteCourseEmployer(input);
         setResult(response);
+        if (response.ok || response.canResend) {
+          setRecentlySent((previous) => previous.includes(input.email) ? previous : [...previous, input.email]);
+        }
         if (response.ok) {
           setEmail("");
           setSalutation("");
@@ -53,15 +64,18 @@ export function InviteEmployerForm() {
     <section id="buchungseinladung" className={courseCard + " scroll-mt-8"}>
       <h2 className="text-xl font-extrabold text-[#123947]">Buchungseinladung versenden</h2>
       <p className="mt-1 text-sm text-slate-600">Die E-Mail enthält den Kursflyer und Links zur Kursbuchung und zum Infogespräch.</p>
-      <form onSubmit={onSubmit} onChange={() => setResult(undefined)} className="mt-4 space-y-3" aria-busy={pending}>
+      <form noValidate onSubmit={onSubmit} onChange={(event) => { feedback.onChange(event); setResult(undefined); }}
+        className="mt-4 space-y-3" aria-busy={pending}>
         <CourseField label="E-Mail-Adresse des Unternehmens" name="email" type="email" required maxLength={254}
-          value={email} onChange={(event) => setEmail(event.target.value)} disabled={pending} />
+          value={email} onChange={(event) => setEmail(event.target.value)} disabled={pending} {...feedback.field("email")} />
         <fieldset className="space-y-2 text-sm" disabled={pending}>
           <legend className="font-bold text-[#0F4F68]">Persönliche Anrede</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 font-bold text-slate-800">
               Anrede
-              <select className={courseField + " font-normal disabled:bg-slate-100"} value={salutation}
+              <select className={courseField + " font-normal disabled:bg-slate-100"} name="salutation" value={salutation}
+                aria-invalid={!nameUnknown && Boolean(salutationFeedback.error) || undefined}
+                aria-describedby={nameUnknown ? undefined : salutationFeedback.errorId}
                 required={!nameUnknown} disabled={nameUnknown} onChange={(event) => {
                 const value = event.target.value;
                 setSalutation(value === "frau" || value === "herr" ? value : "");
@@ -70,9 +84,11 @@ export function InviteEmployerForm() {
                 <option value="frau">Frau</option>
                 <option value="herr">Herr</option>
               </select>
+              {!nameUnknown && <CourseFieldError {...salutationFeedback} />}
             </label>
             <CourseField label="Nachname" name="lastName" maxLength={80} required={!nameUnknown}
-              disabled={nameUnknown} value={lastName} onChange={(event) => setLastName(event.target.value)} />
+              disabled={nameUnknown} value={lastName} onChange={(event) => setLastName(event.target.value)}
+              {...(!nameUnknown && feedback.field("lastName"))} />
           </div>
           <label className="inline-flex min-h-11 items-center gap-2 font-semibold text-slate-800">
             <input type="checkbox" checked={nameUnknown} onChange={(event) => setNameUnknown(event.target.checked)}
@@ -81,17 +97,12 @@ export function InviteEmployerForm() {
           </label>
           {nameUnknown && <p className="text-slate-700">Die Einladung beginnt mit „Sehr geehrte Damen und Herren,“.</p>}
         </fieldset>
-        <button type="submit" className={courseButton} disabled={pending}>{pending ? "Wird versendet …" : "Einladung versenden"}</button>
+        {resend && <p className="text-sm text-slate-700">An diese E-Mail-Adresse wurde bereits eine Einladung verschickt.</p>}
+        <button type="submit" className={resend ? courseResendButton : courseButton} disabled={pending}>
+          {pending ? "Wird versendet …" : resend ? "Erneut absenden" : "Einladung versenden"}
+        </button>
       </form>
       {result && <p role={result.ok ? "status" : "alert"} className={"mt-3 break-words text-sm font-bold " + (result.ok ? "text-emerald-800" : "text-red-800")}>{result.message}</p>}
-      {result?.canResend && (
-        <button type="button" className={courseButton + " mt-3"} disabled={pending} onClick={() => {
-          const previous = request.current;
-          if (previous) send(previous.resend ? previous : { ...previous, resend: true, id: crypto.randomUUID() });
-        }}>
-          Einladung trotzdem erneut versenden
-        </button>
-      )}
     </section>
   );
 }

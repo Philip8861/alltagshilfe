@@ -4,8 +4,8 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, type PDFFont } from "pdf-lib";
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_CONTACT_EMAIL } from "./config";
-import { ROOM_RENTAL_NET, ROOM_RENTAL_PRICE, ROOM_RENTAL_SERVICE, ROOM_RENTAL_VAT, type CourseRoomRental } from "./room-rental";
-import { courseTimeLabel } from "./slots";
+import type { SendInternalMailAttachment } from "@/lib/email/internal-smtp";
+import { roomRentalAmounts, ROOM_RENTAL_SERVICE, type BookedRoomRental } from "./room-rental";
 import type { Booking } from "./store";
 import { COURSE_TITLE } from "./title";
 
@@ -35,7 +35,9 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return lines;
 }
 
-export async function createRoomRentalEstimate(booking: Booking, rental: CourseRoomRental) {
+export type RoomRentalEstimate = { attachment: SendInternalMailAttachment; priceLabel: string };
+
+export async function createRoomRentalEstimate(booking: Booking, rental: BookedRoomRental): Promise<RoomRentalEstimate> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const fontPath = join(process.cwd(), "node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf");
@@ -44,6 +46,7 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
   let page = pdf.addPage([595.28, 841.89]);
   const standardVat = rental.vatTreatment === "standard";
   const pendingVat = !rental.vatTreatment || rental.vatTreatment === "pending";
+  const amounts = roomRentalAmounts(rental.netCents, rental.vatTreatment);
   const write = (text: string, x: number, y: number, size = 11, font = regular) =>
     page.drawText(text, { x, y, size, font, color: ink });
   const writeAmount = (text: string, y: number, size = 11, font = regular) =>
@@ -72,10 +75,9 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
   const recipientBottom = block(["Alltagshilfe-Süd", "Valentin Maucher und Philip Sonntag GbR", "Hinter den Gärten 10",
     "87730 Bad Grönenbach", COURSE_CONTACT_EMAIL], 310, 635, 238);
   let y = Math.min(issuerBottom, recipientBottom) - 18;
-  write("Raumnutzung und Kurs", 47, y, 11, bold);
+  write("Raumnutzung", 47, y, 11, bold);
   y = block([
     formatDateLongDe(booking.slot_date) + " · Raumnutzung halbtags, Zeiten nach Absprache",
-    "Kurszeit " + courseTimeLabel(booking.slot_time).replace("–", "-"),
     booking.address ?? "", booking.room ?? "",
   ], 47, y - 18, 501) - 15;
 
@@ -89,20 +91,20 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
   page.drawRectangle({ x: 47, y: y - 10, width: 501, height: 27, color: pale });
   write("Leistung", 58, y, 11, bold);
   write("Menge", 373, y, 11, bold);
-  writeAmount(standardVat ? "Betrag netto" : "Betrag", y, 11, bold);
+  writeAmount(standardVat || pendingVat ? "Betrag netto" : "Betrag", y, 11, bold);
   write(ROOM_RENTAL_SERVICE, 58, y - 37);
   write("1", 373, y - 37);
-  writeAmount(standardVat ? ROOM_RENTAL_NET : ROOM_RENTAL_PRICE, y - 37);
+  writeAmount(amounts.net, y - 37);
   if (standardVat) {
     write("Umsatzsteuer (19 %)", 350, y - 57);
-    writeAmount(ROOM_RENTAL_VAT, y - 57);
+    writeAmount(amounts.vat, y - 57);
   } else {
     write(pendingVat ? "Umsatzsteuer wird vom Raumvermieter noch bestätigt."
       : "Laut Angabe des Raumvermieters wird keine Umsatzsteuer ausgewiesen.", 58, y - 57);
   }
   page.drawLine({ start: { x: 47, y: y - 70 }, end: { x: 548, y: y - 70 }, thickness: 0.8, color: rule });
-  write(standardVat ? "Gesamtbetrag brutto" : "Gesamtbetrag", 350, y - 93, 12, bold);
-  writeAmount(ROOM_RENTAL_PRICE, y - 93, 12, bold);
+  write(standardVat ? "Gesamtbetrag brutto" : pendingVat ? "Zwischensumme netto" : "Gesamtbetrag", 350, y - 93, 12, bold);
+  writeAmount(amounts.total, y - 93, 12, bold);
 
   write("Bankverbindung des Raumvermieters", 47, y - 127, 11, bold);
   y = block(["Kreditinstitut  " + rental.bank, "IBAN  " + rental.iban], 47, y - 145, 501);
@@ -110,5 +112,8 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
     : "Kostenvoranschlag zur Prüfung der Kostenübernahme. Die Abrechnung erfolgt separat."], 47, y - 15, 501);
   pdf.setTitle("Kostenvoranschlag - Raummiete " + reference);
   pdf.setAuthor(singleLine(booking.company));
-  return { filename: reference + ".pdf", content: Buffer.from(await pdf.save()), contentType: "application/pdf" };
+  return {
+    attachment: { filename: reference + ".pdf", content: Buffer.from(await pdf.save()), contentType: "application/pdf" },
+    priceLabel: amounts.total + (standardVat ? " brutto" : pendingVat ? " zzgl. ggf. Umsatzsteuer" : ""),
+  };
 }

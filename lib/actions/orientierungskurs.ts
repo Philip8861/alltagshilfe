@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { berlinTodayYmd } from "@/lib/betrieblich-info-termin/slots";
-import { isTransactionalSmtpConfigured, type SendInternalMailAttachment } from "@/lib/email/internal-smtp";
+import { isTransactionalSmtpConfigured } from "@/lib/email/internal-smtp";
 import { getSystemAdminSession } from "@/lib/partner/system-admin-session";
 import { rateLimitWithConfig } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/security";
@@ -21,9 +21,9 @@ import {
 } from "@/lib/orientierungskurs/email";
 import {
   courseReminderStillDue, finishCourseOutreach, finishCourseReminder, lookupOutreachCode, lookupSentOutreachCode,
-  recordCourseOutreach, reserveCourseOutreach, reserveCourseReminder,
+  recordCourseOutreach, reserveCourseOutreach, reserveCourseReminder, updateCourseOutreachNote,
 } from "@/lib/orientierungskurs/outreach";
-import { createRoomRentalEstimate } from "@/lib/orientierungskurs/rental-estimate";
+import { createRoomRentalEstimate, type RoomRentalEstimate } from "@/lib/orientierungskurs/rental-estimate";
 import {
   COURSE_STAFF, courseParticipantCount, findCourse, loadCourseMonth, saveCourse, saveParticipant, sendCourseMailOnce,
 } from "@/lib/orientierungskurs/store";
@@ -91,7 +91,7 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   const course = result.booking;
   refreshCourseOutreach();
   const url = participationUrl(origin, course.registration_code);
-  let estimate: SendInternalMailAttachment | undefined;
+  let estimate: RoomRentalEstimate | undefined;
   try {
     if (result.roomRental) estimate = await createRoomRentalEstimate(course, result.roomRental);
   } catch {
@@ -202,6 +202,24 @@ export async function inviteCourseEmployer(input: CourseInvitationInput): Promis
 function refreshCourseOutreach() {
   revalidatePath("/partner/pflegekurse");
   revalidatePath("/partner/admin/pflegekurse");
+}
+
+const outreachNoteSchema = manualCourseOutreachSchema.pick({ email: true, note: true });
+
+export async function saveCourseOutreachNote(input: z.input<typeof outreachNoteSchema>): Promise<{ ok: boolean; message: string }> {
+  const sender = await getCourseOperator();
+  if (!sender) return { ok: false, message: "Sie haben keine Berechtigung, Notizen zu bearbeiten." };
+  const parsed = outreachNoteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Prüfen Sie die E-Mail-Adresse und die Länge der Notiz." };
+  if (!rateLimitWithConfig("course-outreach-note:" + sender, 60, 15 * 60_000).success) {
+    return { ok: false, message: RATE_MESSAGE };
+  }
+  const client = createSupabaseServiceRoleClient();
+  if (!client || !await updateCourseOutreachNote(client, parsed.data.email, parsed.data.note)) {
+    return { ok: false, message: "Die Notiz konnte nicht gespeichert werden." };
+  }
+  refreshCourseOutreach();
+  return { ok: true, message: "Notiz gespeichert." };
 }
 
 export async function documentCourseEmployerOutreach(input: ManualCourseOutreachInput): Promise<{ ok: boolean; message: string }> {

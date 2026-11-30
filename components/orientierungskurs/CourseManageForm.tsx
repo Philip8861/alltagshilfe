@@ -4,8 +4,9 @@ import { useState, useTransition, type FormEvent } from "react";
 import { archiveOrientationCourse, editOrientationCourse } from "@/lib/actions/orientierungskurs-verwalten";
 import { COURSE_FORMAT_LABEL, type CourseFormat } from "@/lib/orientierungskurs/slots";
 import type { Booking } from "@/lib/orientierungskurs/store";
-import type { CourseContactSalutation } from "@/lib/validations/orientierungskurs";
-import { CourseField, CourseSalutationField, courseButton, courseField, courseSecondary } from "./ui";
+import { courseBookingSchema, type CourseContactSalutation } from "@/lib/validations/orientierungskurs";
+import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
+import { CourseField, CourseFieldError, CourseSalutationField, courseButton, courseDangerButton, courseField, courseSecondary } from "./ui";
 
 type EditableBooking = Pick<Booking, "id" | "revision" | "slot_date" | "slot_time" | "format" |
   "company" | "company_address" | "contact_name" | "contact_salutation" | "contact_last_name" | "contact_email" | "contact_phone" |
@@ -18,25 +19,29 @@ export function CourseManageForm({ course, onlineAvailable }: { course: Editable
   const [salutation, setSalutation] = useState<CourseContactSalutation | "">(course.contact_salutation ?? "unknown");
   const [pending, startTransition] = useTransition();
   const [status, setStatus] = useState<{ ok: boolean; message: string }>();
+  const feedback = useCourseFormFeedback();
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!salutation) return;
     const fields = new FormData(event.currentTarget);
     const field = (name: string) => String(fields.get(name) ?? "");
     setStatus(undefined);
+    const details = {
+      id: course.id, date: course.slot_date, time: course.slot_time.slice(0, 5),
+      company: field("company"), companyAddress: field("companyAddress"),
+      contactName: field("contactName"), email: field("email"), phone: field("phone"),
+      contactGreeting: { salutation, lastName: field("contactLastName") },
+    };
+    const parsed = courseBookingSchema.safeParse(format === "onsite"
+      ? { ...details, format, address: field("address"), room: field("room"), parking: field("parking") }
+      : { ...details, format });
+    const errors = parsed.success ? {} : courseFieldErrors(parsed.error.issues, {
+      "contactGreeting.salutation": "salutation", "contactGreeting.lastName": "contactLastName",
+    });
+    if (!feedback.check(event.currentTarget, errors) || !parsed.success) return;
     startTransition(async () => {
       try {
-        const details = {
-          id: course.id, date: course.slot_date, time: course.slot_time.slice(0, 5),
-          company: field("company"), companyAddress: field("companyAddress"),
-          contactName: field("contactName"), email: field("email"), phone: field("phone"),
-          contactGreeting: { salutation, lastName: field("contactLastName") },
-        };
-        const input = format === "onsite"
-          ? { ...details, format, address: field("address"), room: field("room"), parking: field("parking") }
-          : { ...details, format };
-        const result = await editOrientationCourse(input, course.revision);
+        const result = await editOrientationCourse(parsed.data, course.revision);
         setStatus(result);
         if (result.ok) setEditing(false);
       } catch {
@@ -77,7 +82,7 @@ export function CourseManageForm({ course, onlineAvailable }: { course: Editable
       )}
 
       {editing && (
-        <form onSubmit={save} aria-busy={pending} className="space-y-3 rounded-xl border border-[#cfe2e7] p-3">
+        <form noValidate onSubmit={save} onChange={feedback.onChange} aria-busy={pending} className="space-y-3 rounded-xl border border-[#cfe2e7] p-3">
           <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-3 font-extrabold text-[#123947]">Kurs bearbeiten</legend>
             <label className="grid gap-1.5 text-sm font-bold text-slate-800">
@@ -88,23 +93,25 @@ export function CourseManageForm({ course, onlineAvailable }: { course: Editable
                 <option value="online" disabled={!onlineAvailable && course.format !== "online"}>{COURSE_FORMAT_LABEL.online}</option>
               </select>
             </label>
-            <CourseField label="Firma" name="company" required maxLength={160} defaultValue={course.company} />
-            <CourseField label="Firmenadresse" name="companyAddress" maxLength={240} defaultValue={course.company_address ?? ""} />
-            <CourseField label="Ansprechperson" name="contactName" required maxLength={120} defaultValue={course.contact_name} />
-            <CourseSalutationField value={salutation} onChange={setSalutation} />
+            <CourseField label="Firma" name="company" required maxLength={160} defaultValue={course.company} {...feedback.field("company")} />
+            <CourseField label="Firmenadresse" name="companyAddress" maxLength={240} defaultValue={course.company_address ?? ""} {...feedback.field("companyAddress")} />
+            <CourseField label="Ansprechperson" name="contactName" required maxLength={120} defaultValue={course.contact_name} {...feedback.field("contactName")} />
+            <CourseSalutationField value={salutation} onChange={setSalutation} {...feedback.field("salutation")} />
             {salutation && salutation !== "unknown" && (
               <CourseField label="Nachname für die Anrede" name="contactLastName" required maxLength={80}
-                defaultValue={course.contact_last_name ?? ""} />
+                defaultValue={course.contact_last_name ?? ""} {...feedback.field("contactLastName")} />
             )}
-            <CourseField label="E-Mail der Ansprechperson" name="email" type="email" required maxLength={254} defaultValue={course.contact_email} />
-            <CourseField label="Telefonnummer" name="phone" type="tel" required maxLength={40} defaultValue={course.contact_phone} />
+            <CourseField label="E-Mail der Ansprechperson" name="email" type="email" required maxLength={254} defaultValue={course.contact_email} {...feedback.field("email")} />
+            <CourseField label="Telefonnummer" name="phone" type="tel" required maxLength={40} defaultValue={course.contact_phone} {...feedback.field("phone")} />
             {format === "onsite" && (
               <>
-                <CourseField label="Adresse des Kursorts" name="address" required maxLength={240} defaultValue={course.address ?? ""} />
-                <CourseField label="Schulungsraum (optional)" name="room" maxLength={100} defaultValue={course.room ?? ""} />
+                <CourseField label="Adresse des Kursorts" name="address" required maxLength={240} defaultValue={course.address ?? ""} {...feedback.field("address")} />
+                <CourseField label="Schulungsraum (optional)" name="room" maxLength={100} defaultValue={course.room ?? ""} {...feedback.field("room")} />
                 <label className="grid gap-1.5 text-sm font-bold text-slate-800 sm:col-span-2">
                   Parkhinweis (optional)
-                  <textarea className={courseField + " font-normal"} name="parking" rows={2} maxLength={300} defaultValue={course.parking ?? ""} />
+                  <textarea className={courseField + " font-normal"} name="parking" rows={2} maxLength={300} defaultValue={course.parking ?? ""}
+                    aria-invalid={Boolean(feedback.field("parking").error) || undefined} aria-describedby={feedback.field("parking").errorId} />
+                  <CourseFieldError {...feedback.field("parking")} />
                 </label>
               </>
             )}
@@ -122,7 +129,7 @@ export function CourseManageForm({ course, onlineAvailable }: { course: Editable
           <p className="text-sm text-red-950">Der Termin wird freigegeben und der Anmeldelink geschlossen. Die Kursdaten und Anmeldungen bleiben im Archiv verfügbar.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} onClick={() => setConfirmDelete(false)} disabled={pending}>Abbrechen</button>
-            <button type="button" className={courseButton + " bg-red-800 hover:bg-red-900"} onClick={remove} disabled={pending}>
+            <button type="button" className={courseDangerButton} onClick={remove} disabled={pending}>
               {pending ? "Wird gelöscht …" : "Kurs löschen und archivieren"}
             </button>
           </div>

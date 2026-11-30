@@ -6,31 +6,38 @@ import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_FORMAT_LABEL, courseHoliday, courseTimeLabel, type CourseFormat } from "@/lib/orientierungskurs/slots";
 import type { CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
 import { publicCourseBookingSchema, type CoursePostalAddress, type PublicCourseBookingInput } from "@/lib/validations/orientierungskurs";
+import { courseFieldErrors, useCourseFormFeedback, type CourseFieldFeedback } from "./form-feedback";
 import {
-  adjacentMonth, CourseCalendar, CourseField, CourseFormPrivacy, CourseHoneypot,
+  adjacentMonth, CourseCalendar, CourseField, CourseFieldError, CourseFormPrivacy, CourseHoneypot,
   courseButton, courseCard, courseSecondary,
 } from "./ui";
-import { CourseRoomRentalFields } from "./CourseRoomRentalFields";
+import { CourseRoomRentalDialog } from "./CourseRoomRentalDialog";
 
 const steps = ["Kursformat", "Tag und Zeit", "Übersicht und Buchung"];
 const defaultContact = { company: "", firstName: "", lastName: "", email: "", phone: "", room: "" };
 const emptyAddress = { city: "", postalCode: "", street: "" };
 type BookingSuccess = Extract<Awaited<ReturnType<typeof bookOrientationCourse>>, { ok: true }>;
+const bookingFieldNames = {
+  contactName: "firstName", "contactGreeting.salutation": "salutation", "contactGreeting.lastName": "lastName",
+  "companyAddress.city": "firmaCity", "companyAddress.postalCode": "firmaPostalCode", "companyAddress.street": "firmaStreet",
+  "trainingAddress.city": "schulungCity", "trainingAddress.postalCode": "schulungPostalCode", "trainingAddress.street": "schulungStreet",
+};
 
-function AddressFields({ legend, prefix, address, onChange }: {
+function AddressFields({ legend, prefix, address, onChange, field }: {
   legend: string; prefix: string; address: CoursePostalAddress; onChange: (address: CoursePostalAddress) => void;
+  field: (name: string) => CourseFieldFeedback;
 }) {
   return (
     <fieldset className="rounded-xl border border-[#cfe2e7] p-3">
       <legend className="px-1 text-sm font-extrabold text-[#123947]">{legend}</legend>
       <div className="grid gap-3 sm:grid-cols-2">
         <CourseField label="Ort" name={prefix + "City"} required autoComplete={"section-" + prefix + " address-level2"} maxLength={85}
-          value={address.city} onChange={(event) => onChange({ ...address, city: event.target.value })} />
+          value={address.city} onChange={(event) => onChange({ ...address, city: event.target.value })} {...field(prefix + "City")} />
         <CourseField label="PLZ" name={prefix + "PostalCode"} required autoComplete={"section-" + prefix + " postal-code"} maxLength={12}
-          value={address.postalCode} onChange={(event) => onChange({ ...address, postalCode: event.target.value })} />
+          value={address.postalCode} onChange={(event) => onChange({ ...address, postalCode: event.target.value })} {...field(prefix + "PostalCode")} />
         <div className="sm:col-span-2">
           <CourseField label="Straße und Hausnummer" name={prefix + "Street"} required autoComplete={"section-" + prefix + " address-line1"} maxLength={120}
-            value={address.street} onChange={(event) => onChange({ ...address, street: event.target.value })} />
+            value={address.street} onChange={(event) => onChange({ ...address, street: event.target.value })} {...field(prefix + "Street")} />
         </div>
       </div>
     </fieldset>
@@ -52,14 +59,15 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
   const [companyAddress, setCompanyAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [trainingAddress, setTrainingAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [separateTrainingAddress, setSeparateTrainingAddress] = useState(false);
-  const [rentRoom, setRentRoom] = useState(false);
-  const [roomRental, setRoomRental] = useState<CourseRoomRental>({ iban: "", bank: "" });
+  const [roomOffer, setRoomOffer] = useState<Extract<PublicCourseBookingInput, { format: "onsite" }>>();
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState<BookingSuccess>();
   const [pending, startTransition] = useTransition();
   const heading = useRef<HTMLHeadingElement>(null);
   const request = useRef<PublicCourseBookingInput | null>(null);
   const focusNext = useRef(false);
+  const feedback = useCourseFormFeedback();
+  const salutationFeedback = feedback.field("salutation");
 
   useEffect(() => {
     if (focusNext.current) {
@@ -117,7 +125,8 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!format || !salutation) return;
+    setMessage("");
+    if (!format) return;
     const fields = new FormData(event.currentTarget);
     const { firstName, lastName, room, ...details } = contact;
     const input = {
@@ -125,21 +134,30 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
       date, time, format, website: String(fields.get("website") ?? ""), id: crypto.randomUUID(), outreachCode, companyAddress,
       ...(format === "onsite" && {
         room, trainingAddress: separateTrainingAddress ? trainingAddress : undefined,
-        roomRental: rentRoom ? roomRental : undefined,
       }),
     };
     const parsed = publicCourseBookingSchema.safeParse(input);
-    if (!parsed.success) {
-      setMessage(parsed.error.issues[0].message);
-      return;
-    }
+    const errors = parsed.success ? {} : courseFieldErrors(parsed.error.issues, bookingFieldNames);
+    if (!firstName.trim()) errors.firstName = "Bitte geben Sie den Vornamen an.";
+    if (!feedback.check(event.currentTarget, errors) || !parsed.success) return;
+    if (parsed.data.format === "onsite") setRoomOffer(parsed.data);
+    else confirmBooking(parsed.data);
+  }
+
+  function confirmBooking(input: PublicCourseBookingInput) {
     const previous = request.current;
-    if (previous && JSON.stringify({ ...previous, id: input.id }) === JSON.stringify(parsed.data)) {
+    if (previous && JSON.stringify({ ...previous, id: input.id }) === JSON.stringify(input)) {
       submit(previous);
       return;
     }
-    request.current = parsed.data;
-    submit(parsed.data);
+    request.current = input;
+    submit(input);
+  }
+
+  function confirmRoomChoice(rental?: CourseRoomRental) {
+    if (!roomOffer) return;
+    setRoomOffer(undefined);
+    confirmBooking(rental ? { ...roomOffer, roomRental: rental } : roomOffer);
   }
 
   if (success) {
@@ -211,7 +229,7 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
                 const holiday = courseHoliday(day);
                 return (
                   <button type="button" className={"min-h-11 w-full rounded-lg text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 disabled:text-slate-500 " +
-                    (holiday ? "bg-amber-50" : day === date ? "bg-[#0F4F68] text-white" : "enabled:bg-[#edf6f8] enabled:text-[#0F4F68] enabled:hover:bg-[#dbedf1]")}
+                    (holiday ? "bg-amber-50" : day === date ? "bg-[#ffd1aa] text-[#50270e]" : "enabled:bg-[#fff2e6] enabled:text-[#663812] enabled:hover:bg-[#ffe5cf]")}
                     disabled={Boolean(holiday) || !calendar?.ok || !calendar.times[day]?.length} title={holiday}
                     aria-pressed={day === date} aria-label={formatDateLongDe(day) + (holiday ? ", " + holiday : "")}
                     onClick={() => { setDate(day); setTime(""); }}>
@@ -236,7 +254,7 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
                   <legend className="mb-3 font-bold text-[#123947]">{formatDateLongDe(date)}</legend>
                   <div className="flex flex-wrap gap-2">
                     {calendar.times[date]?.map((slot) => (
-                      <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#a8c6d1] bg-white px-2 text-sm font-bold text-[#0F4F68] has-[:checked]:border-[#0F4F68] has-[:checked]:bg-[#dbeef2]">
+                      <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#e4b188] bg-[#fff4e8] px-2 text-sm font-bold text-[#663812] has-[:checked]:border-[#ad4508] has-[:checked]:bg-[#ffdfc0]">
                         <input type="radio" name="slot" value={slot} checked={time === slot}
                           onChange={() => setTime(slot)} className="accent-[#0F4F68]" />{courseTimeLabel(slot)}
                       </label>
@@ -255,7 +273,7 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
       )}
 
       {step === 2 && format && (
-        <form onSubmit={onSubmit} className="space-y-4" aria-busy={pending}>
+        <form noValidate onSubmit={onSubmit} onChange={feedback.onChange} className="space-y-4" aria-busy={pending}>
           <dl className="grid gap-3 rounded-xl bg-[#edf6f8] p-4 sm:grid-cols-2">
             <div><dt className="text-sm text-slate-600">Kursformat</dt><dd className="font-extrabold">{COURSE_FORMAT_LABEL[format]}</dd></div>
             <div><dt className="text-sm text-slate-600">Termin</dt><dd className="font-extrabold">{formatDateLongDe(date)} · {courseTimeLabel(time)}</dd></div>
@@ -266,50 +284,45 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
               <legend className="mb-1.5 text-sm font-bold text-slate-800">Anrede</legend>
               <div className="flex flex-wrap gap-2">
                 {([["herr", "Herr"], ["frau", "Frau"]] as const).map(([value, label]) => (
-                  <label key={value} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#bdd4db] px-3 text-sm font-bold text-[#123947]">
+                  <label key={value} className={"flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-bold text-[#123947] " +
+                    (salutationFeedback.error ? "border-red-700" : "border-[#bdd4db]")}>
                     <input type="radio" name="salutation" value={value} required checked={salutation === value}
+                      aria-describedby={salutationFeedback.errorId}
                       className="accent-[#0F4F68]" onChange={() => setSalutation(value)} />
                     {label}
                   </label>
                 ))}
               </div>
+              <CourseFieldError {...salutationFeedback} />
             </fieldset>
             <div className="grid gap-3 sm:grid-cols-2">
               <CourseField label="Vorname der Ansprechperson" name="firstName" required pattern=".*\S.*"
                 autoComplete="given-name" maxLength={39} value={contact.firstName}
-                onChange={(event) => setContact({ ...contact, firstName: event.target.value })} />
+                onChange={(event) => setContact({ ...contact, firstName: event.target.value })} {...feedback.field("firstName")} />
               <CourseField label="Nachname der Ansprechperson" name="lastName" required pattern=".*\S.*"
                 autoComplete="family-name" maxLength={80} value={contact.lastName}
-                onChange={(event) => setContact({ ...contact, lastName: event.target.value })} />
+                onChange={(event) => setContact({ ...contact, lastName: event.target.value })} {...feedback.field("lastName")} />
             </div>
             <CourseField label="Firmenname" name="company" required autoComplete="organization" maxLength={160}
-              value={contact.company} onChange={(event) => setContact({ ...contact, company: event.target.value })} />
-            <AddressFields legend="Firmenadresse" prefix="firma" address={companyAddress} onChange={setCompanyAddress} />
+              value={contact.company} onChange={(event) => setContact({ ...contact, company: event.target.value })} {...feedback.field("company")} />
+            <AddressFields legend="Firmenadresse" prefix="firma" address={companyAddress} onChange={setCompanyAddress} field={feedback.field} />
             {format === "onsite" && (
               <>
                 <button type="button" className={courseSecondary} aria-expanded={separateTrainingAddress} aria-controls="schulungsadresse"
                   onClick={() => setSeparateTrainingAddress((value) => !value)}>Abweichende Schulungsadresse</button>
                 <div id="schulungsadresse" hidden={!separateTrainingAddress}>
                   {separateTrainingAddress && <AddressFields legend="Wo findet die Schulung statt?" prefix="schulung"
-                    address={trainingAddress} onChange={setTrainingAddress} />}
+                    address={trainingAddress} onChange={setTrainingAddress} field={feedback.field} />}
                 </div>
                 <CourseField label="Schulungsraum (optional)" name="room" maxLength={100}
-                  value={contact.room} onChange={(event) => setContact({ ...contact, room: event.target.value })} />
-                <label className="flex items-center gap-2 font-semibold">
-                  <input type="checkbox" checked={rentRoom} onChange={(event) => {
-                    setRentRoom(event.target.checked);
-                    if (!event.target.checked) setRoomRental({ iban: "", bank: "" });
-                  }} />
-                  Kursraum gebührenpflichtig vermieten
-                </label>
-                {rentRoom && <CourseRoomRentalFields value={roomRental} onChange={setRoomRental} />}
+                  value={contact.room} onChange={(event) => setContact({ ...contact, room: event.target.value })} {...feedback.field("room")} />
               </>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
               <CourseField label="E-Mail der Ansprechperson" type="email" name="email" required autoComplete="email" maxLength={254}
-                value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} />
+                value={contact.email} onChange={(event) => setContact({ ...contact, email: event.target.value })} {...feedback.field("email")} />
               <CourseField label="Telefonnummer" name="phone" type="tel" required autoComplete="tel" maxLength={40}
-                value={contact.phone} onChange={(event) => setContact({ ...contact, phone: event.target.value })} />
+                value={contact.phone} onChange={(event) => setContact({ ...contact, phone: event.target.value })} {...feedback.field("phone")} />
             </div>
             <CourseHoneypot />
           </fieldset>
@@ -320,6 +333,7 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
           </div>
         </form>
       )}
+      {roomOffer && <CourseRoomRentalDialog onConfirm={confirmRoomChoice} onDismiss={() => setRoomOffer(undefined)} />}
     </div>
   );
 }
