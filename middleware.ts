@@ -11,6 +11,8 @@ import { applyUniqueVisitorDayCookie } from "@/lib/site-analytics/unique-visitor
 import { applyPartnerSupabaseSession } from "@/lib/supabase/partner-middleware";
 import { buildContentSecurityPolicy } from "@/lib/security/content-security-policy";
 
+const courseCancellationPath = "/orientierungskurs/abmelden";
+
 function applySecurityAndSeoHeaders(
   response: NextResponse,
   request: NextRequest,
@@ -41,7 +43,10 @@ function applySecurityAndSeoHeaders(
     response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
   }
 
-  response.headers.set("Content-Security-Policy", buildContentSecurityPolicy());
+  // Die eigenständige Abmeldeseite liefert eine eigene Richtlinie für ihr Formular.
+  if (normalizedPath !== courseCancellationPath) {
+    response.headers.set("Content-Security-Policy", buildContentSecurityPolicy());
+  }
 
   const deUrl = `${request.nextUrl.origin}${normalizedPath}${search}`;
   const enPath = normalizedPath === "/" ? "/en" : `/en${normalizedPath}`;
@@ -118,7 +123,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     }
 
     applySecurityAndSeoHeaders(response, request, normalizedPath, search);
-    if (!isSkippable && !isPartnerRoute && hasAnalyticsConsentFromCookieValue(consentCookie)) {
+    if (!isSkippable && !isPartnerRoute && normalizedPath !== courseCancellationPath && hasAnalyticsConsentFromCookieValue(consentCookie)) {
       const { uniqueDay, pending } = scheduleSiteAnalyticsIfEligible(request, normalizedPath);
       if (uniqueDay) applyUniqueVisitorDayCookie(response, uniqueDay);
       event.waitUntil(pending);

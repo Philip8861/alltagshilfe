@@ -71,8 +71,6 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
   const recipientBottom = block(["Alltagshilfe-Süd", "Valentin Maucher und Philip Sonntag GbR", "Hinter den Gärten 10",
     "87730 Bad Grönenbach", COURSE_CONTACT_EMAIL], 310, 635, 238);
   let y = Math.min(issuerBottom, recipientBottom) - 18;
-  write("Zur Kostenfreigabe", 47, y, 11, bold);
-  y = block(["Vorlage bei der BARMER Pflegekasse durch Alltagshilfe-Süd"], 47, y - 18, 501) - 13;
   write("Raumnutzung und Kurs", 47, y, 11, bold);
   y = block([
     formatDateLongDe(booking.slot_date) + " · Raumnutzung halbtags, Zeiten nach Absprache",
@@ -106,7 +104,7 @@ export async function createRoomRentalEstimate(booking: Booking, rental: CourseR
   writeAmount(ROOM_RENTAL_PRICE, y - 93, 12, bold);
 
   write("Bankverbindung des Raumvermieters", 47, y - 127, 11, bold);
-  y = block(["Für die Zahlung durch Alltagshilfe-Süd", "Kreditinstitut  " + rental.bank, "IBAN  " + rental.iban], 47, y - 145, 501);
+  y = block(["Kreditinstitut  " + rental.bank, "IBAN  " + rental.iban], 47, y - 145, 501);
   block([pendingVat ? "Vorläufiger Kostenvoranschlag. Die steuerlichen Angaben sind vor der Einreichung zu klären."
     : "Kostenvoranschlag zur Prüfung der Kostenübernahme. Die Abrechnung erfolgt separat."], 47, y - 15, 501);
   pdf.setTitle("Kostenvoranschlag - Raummiete " + reference);

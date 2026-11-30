@@ -70,11 +70,12 @@ export function renderCourseNotification(options: {
   rows: EmailDetailRow[];
   afterRows?: string;
   link?: MailLink;
+  cancellationLink?: MailLink;
   calendarLinks?: MailLink[];
   qrCodeCid?: string;
   signatureHasLogo: boolean;
 }): string {
-  const { subject, headline, message, rows, afterRows, link, calendarLinks, qrCodeCid } = options;
+  const { subject, headline, message, rows, afterRows, link, cancellationLink, calendarLinks, qrCodeCid } = options;
   const details = rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed; margin:0 0 20px;">
         ${rows.map(({ label, value }) => `<tr>
@@ -111,6 +112,7 @@ export function renderCourseNotification(options: {
     ${details}
     ${afterRows ? renderCourseParagraphs(afterRows) : ""}
     ${links}
+    ${cancellationLink ? `<p style="margin:0 0 18px;">${renderCourseButton(cancellationLink)}</p>` : ""}
     ${qrCode}
     ${calendar}
     ${renderCourseSignature(options.signatureHasLogo)}`);

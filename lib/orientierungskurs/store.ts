@@ -9,7 +9,7 @@ export const COURSE_BOOKINGS = "orientierungskurs_bookings";
 export const COURSE_PARTICIPANTS = "orientierungskurs_participants";
 export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
-const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted)";
+const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted,cancelled_at)";
 const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at";
 const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment";
 const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
@@ -35,7 +35,7 @@ export type Booking = CourseSlot & {
   created_at: string;
 };
 
-export type Participant = { id: string; first_name: string; last_name: string; email: string; waitlisted: boolean };
+export type Participant = { id: string; first_name: string; last_name: string; email: string; waitlisted: boolean; cancelled_at: string | null };
 export type DashboardBooking = Booking & { orientierungskurs_participants: Participant[] };
 type BookingInput = z.output<typeof courseBookingSchema>;
 type PrivateBooking = Booking & {
@@ -74,9 +74,16 @@ export async function findCourse(client: SupabaseClient, code: string): Promise<
 
 export async function courseParticipantCount(client: SupabaseClient, courseId: string): Promise<number | null> {
   const { count, error } = await client.from(COURSE_PARTICIPANTS).select("id", { count: "exact", head: true })
-    .eq("course_id", courseId).eq("waitlisted", false);
+    .eq("course_id", courseId).eq("waitlisted", false).is("cancelled_at", null);
   if (error) console.error("[orientierungskurs] participant count", error.code);
   return error ? null : count;
+}
+
+export async function findParticipantCancellationCode(client: SupabaseClient, courseId: string, participantId: string) {
+  const { data, error } = await client.from(COURSE_PARTICIPANTS).select("cancellation_code")
+    .eq("course_id", courseId).eq("id", participantId).eq("waitlisted", false).is("cancelled_at", null)
+    .maybeSingle<{ cancellation_code: string }>();
+  return error ? undefined : data?.cancellation_code;
 }
 
 function bookingFields(input: BookingInput) {
@@ -210,8 +217,8 @@ export async function saveParticipant(
   if (booking.cancelled_at) return "past";
   const participant = { first_name: input.firstName, last_name: input.lastName, email: input.email };
   const query = await client.from(COURSE_PARTICIPANTS).select("id,email,first_name,last_name,waitlisted")
-    .eq("course_id", booking.id).eq("email", input.email)
-    .maybeSingle<Participant>();
+    .eq("course_id", booking.id).eq("email", input.email).is("cancelled_at", null)
+    .maybeSingle<Omit<Participant, "cancelled_at">>();
   if (query.error) return "storage";
   if (query.data) {
     return query.data.id === input.id && query.data.first_name === participant.first_name &&
@@ -225,7 +232,7 @@ export async function saveParticipant(
   if (error.code === "23505") {
     const { data } = await client.from(COURSE_PARTICIPANTS).select("waitlisted")
       .eq("id", input.id).eq("course_id", booking.id).eq("email", input.email)
-      .eq("first_name", participant.first_name).eq("last_name", participant.last_name).maybeSingle();
+      .eq("first_name", participant.first_name).eq("last_name", participant.last_name).is("cancelled_at", null).maybeSingle();
     return data ? (data.waitlisted ? "waitlisted" : "saved") : "already";
   }
   console.error("[orientierungskurs] participant", error.code);

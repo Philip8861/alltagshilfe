@@ -50,8 +50,9 @@ function CourseParticipantList({ title, participants }: { title: string; partici
 function CourseDetails({ course, open, origin, onlineAvailable, today }: {
   course: DashboardBooking; open: boolean; origin: string | null; onlineAvailable: boolean; today: string;
 }) {
-  const participants = course.orientierungskurs_participants.filter((person) => !person.waitlisted);
-  const waitlist = course.orientierungskurs_participants.filter((person) => person.waitlisted);
+  const participants = course.orientierungskurs_participants.filter((person) => !person.waitlisted && !person.cancelled_at);
+  const waitlist = course.orientierungskurs_participants.filter((person) => person.waitlisted && !person.cancelled_at);
+  const cancelled = course.orientierungskurs_participants.filter((person) => person.cancelled_at);
   const archived = Boolean(course.cancelled_at);
   const attendance = participants.length + " / " + COURSE_PARTICIPANT_LIMIT + " Plätze";
   const items: [string, ReactNode][] = [
@@ -92,6 +93,7 @@ function CourseDetails({ course, open, origin, onlineAvailable, today }: {
         </dl>
         <CourseParticipantList title="Bestätigte Teilnehmende" participants={participants} />
         {waitlist.length > 0 && <CourseParticipantList title="Warteliste" participants={waitlist} />}
+        {cancelled.length > 0 && <CourseParticipantList title="Abgemeldete Teilnehmende" participants={cancelled} />}
         {!archived && <CourseSplitForm id={course.id} waiting={waitlist} followup={Boolean(course.split_from)} />}
         {!archived && <CourseRescheduleForm id={course.id} code={course.registration_code} revision={course.revision}
           date={course.slot_date} time={course.slot_time} earliestDate={earliestCourseDate()} />}
@@ -182,7 +184,7 @@ async function BookedCourses({ requestedMonth, day, today, url }: {
     : null;
   const origin = courseSiteOrigin();
   const onlineAvailable = Boolean(newOnlineMeetingUrl());
-  const attendees = selected.flatMap((course) => course.orientierungskurs_participants);
+  const attendees = selected.flatMap((course) => course.orientierungskurs_participants).filter((person) => !person.cancelled_at);
   const overview = [
     [day ? "Kurse am gewählten Tag" : "Kurse im gewählten Monat", bookings ? selected.length : null],
     ["Bestätigte Teilnahmen", bookings ? attendees.filter((person) => !person.waitlisted).length : null],

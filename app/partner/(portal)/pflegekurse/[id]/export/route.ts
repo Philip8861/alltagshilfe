@@ -30,7 +30,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       "Art", "Name", "E-Mail", "Telefon", "Firmenadresse"],
     [...courseData, "Ansprechperson", course.contact_name, course.contact_email, course.contact_phone, course.company_address ?? ""],
     ...course.orientierungskurs_participants.map((person) => [
-      ...courseData, person.waitlisted ? "Warteliste" : "Teilnahme", person.first_name + " " + person.last_name, person.email, "", course.company_address ?? "",
+      ...courseData, person.cancelled_at ? "Abgemeldet" : person.waitlisted ? "Warteliste" : "Teilnahme",
+      person.first_name + " " + person.last_name, person.email, "", course.company_address ?? "",
     ]),
   ];
   const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(";")).join("\r\n");

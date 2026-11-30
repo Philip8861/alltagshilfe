@@ -6,8 +6,8 @@ import { sendTransactionalMail, type SendInternalMailAttachment } from "@/lib/em
 import { buildCalendarLinks } from "./calendar-links";
 import { createCourseFlyer } from "./flyer";
 import {
-  COURSE_BROCHURE_FILE, COURSE_BROCHURE_OBJECT, COURSE_CONTACT_EMAIL, COURSE_FLYER_OBJECT,
-  COURSE_MATERIAL_BUCKET, COURSE_SIGNATURE_LOGO_OBJECT, COURSE_TEAM, INFO_APPOINTMENT_ADVISORS,
+  BOOKING_PATH, COURSE_BROCHURE_FILE, COURSE_BROCHURE_OBJECT, COURSE_CONTACT_EMAIL, COURSE_FLYER_OBJECT,
+  COURSE_MATERIAL_BUCKET, COURSE_SIGNATURE_LOGO_OBJECT, COURSE_TEAM, INFO_APPOINTMENT_ADVISORS, courseSiteOrigin,
 } from "./config";
 import { buildEmployerInvitation } from "./employer-invitation";
 import { INFO_APPOINTMENT_DURATION_MINUTES, infoAppointmentTimeLabel } from "./info-slots";
@@ -16,7 +16,7 @@ import type { InfoAppointment } from "./info-store";
 import { COURSE_SIGNATURE_LOGO_CID, COURSE_SIGNATURE_TEXT, renderCourseNotification, type MailLink } from "./mail-layout";
 import { COURSE_DURATION_MINUTES, COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
 import type { OutreachGreeting } from "./outreach";
-import { sendCourseMailOnce, type Booking } from "./store";
+import { findParticipantCancellationCode, sendCourseMailOnce, type Booking } from "./store";
 
 const COURSE_MAIL_FROM = "Alltagshilfe-Süd <" + COURSE_CONTACT_EMAIL + ">";
 const signatureLogos = new WeakMap<SupabaseClient, Promise<SendInternalMailAttachment | undefined>>();
@@ -51,25 +51,27 @@ type CourseMail = {
   afterRows?: string;
   rows?: EmailDetailRow[];
   link?: MailLink;
+  cancellationLink?: MailLink;
   calendarLinks?: MailLink[];
   qrCodeCid?: string;
   attachments?: SendInternalMailAttachment[];
 };
 
 async function sendCourseMail(client: SupabaseClient, {
-  to, subject, headline, message, afterRows, rows = [], link, calendarLinks = [], qrCodeCid, attachments,
+  to, subject, headline, message, afterRows, rows = [], link, cancellationLink, calendarLinks = [], qrCodeCid, attachments,
 }: CourseMail) {
   const logo = await loadCourseSignatureLogo(client);
   const text = [
     message, ...rows.map(({ label, value }) => label + ": " + value), afterRows,
     link ? link.label + ": " + link.href : "",
+    cancellationLink ? cancellationLink.label + ": " + cancellationLink.href : "",
     calendarLinks.length ? ["Zum Kalender hinzufügen", ...calendarLinks.map(({ label, href }) => label + ": " + href)].join("\n") : "",
     COURSE_SIGNATURE_TEXT,
   ].filter(Boolean).join("\n\n");
   const result = await sendTransactionalMail({
     to, from: COURSE_MAIL_FROM, subject, text, attachments: logo ? [...(attachments ?? []), logo] : attachments,
     html: renderCourseNotification({
-      subject, headline, message, rows, afterRows, link, calendarLinks, qrCodeCid,
+      subject, headline, message, rows, afterRows, link, cancellationLink, calendarLinks, qrCodeCid,
       signatureHasLogo: Boolean(logo),
     }),
   });
@@ -269,7 +271,13 @@ export function sendCourseWaitlistConfirmation(client: SupabaseClient, course: B
   });
 }
 
-export function sendParticipantConfirmation(client: SupabaseClient, course: Booking, to: string, firstName: string) {
+export async function sendParticipantConfirmation(client: SupabaseClient, course: Booking, to: string, firstName: string, participantId: string) {
+  const origin = courseSiteOrigin();
+  const cancellationCode = origin && await findParticipantCancellationCode(client, course.id, participantId);
+  if (!origin || !cancellationCode) return false;
+  const cancellationUrl = new URL(BOOKING_PATH + "/abmelden", origin);
+  // Das persönliche Kennzeichen bleibt bei der Seitennavigation im Browser.
+  cancellationUrl.hash = cancellationCode;
   const online = course.format === "online";
   const courseAccess = online
     ? (course.meeting_url ? "Über den Button unten gelangen Sie zum Online-Kurs. Öffnen Sie den Link bitte zur angegebenen Uhrzeit."
@@ -284,9 +292,10 @@ export function sendParticipantConfirmation(client: SupabaseClient, course: Book
     calendarLinks: courseCalendarLinks(course),
     afterRows: [
       courseAccess,
-      "Falls Sie verhindert sind, melden Sie sich bitte möglichst frühzeitig ab, indem Sie auf diese E-Mail antworten. So können wir besser planen.",
+      "Falls Sie verhindert sind, sagen Sie bitte möglichst frühzeitig über den Button ab. So können wir Ihren Platz wieder freigeben.",
     ].filter(Boolean).join("\n\n"),
     link: online && course.meeting_url ? { href: course.meeting_url, label: "Zum Online-Kurs" } : undefined,
+    cancellationLink: { href: cancellationUrl.href, label: "Teilnahme absagen" },
   });
 }
 

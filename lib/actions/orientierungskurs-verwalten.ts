@@ -121,7 +121,7 @@ export async function splitOrientationCourse(input: z.input<typeof splitInput>):
   }
   refreshCourseDashboards();
   const course = await findDashboardBooking(client, followupId);
-  const moved = course?.orientierungskurs_participants.filter((person) => participantIds.includes(person.id)) ?? [];
+  const moved = course?.orientierungskurs_participants.filter((person) => !person.cancelled_at && participantIds.includes(person.id)) ?? [];
   const allSent = course && moved.length === participantIds.length && await deliverFollowupConfirmations(client, course, moved);
   return { ok: true, message: allSent
     ? "Folgetermin angelegt. Die umgebuchten Personen haben eine Teilnahmebestätigung erhalten."
@@ -134,7 +134,7 @@ async function deliverFollowupConfirmations(
   const origin = courseSiteOrigin();
   const results = await Promise.all([
     ...participants.map((person) => sendCourseMailOnce(client, "participant:" + person.id,
-      () => sendParticipantConfirmation(client, course, person.email, person.first_name))),
+      () => sendParticipantConfirmation(client, course, person.email, person.first_name, person.id))),
     origin ? notifyCourseTeamOfBooking(client, course, origin) : false,
   ]);
   return results.every(Boolean);
@@ -148,7 +148,7 @@ export async function retryFollowupConfirmations(id: string): Promise<CourseChan
   if (!course?.split_from || course.cancelled_at || !startsInFuture(course.slot_date, course.slot_time)) {
     return { ok: false, message: "Dieser Folgetermin ist nicht verfügbar." };
   }
-  const confirmed = course.orientierungskurs_participants.filter((person) => !person.waitlisted);
+  const confirmed = course.orientierungskurs_participants.filter((person) => !person.waitlisted && !person.cancelled_at);
   const sent = await deliverFollowupConfirmations(client, course, confirmed);
   return sent ? { ok: true, message: "Alle Teilnahmebestätigungen für diesen Folgetermin sind versendet." }
     : { ok: false, message: "Es sind noch Bestätigungen offen. Versuchen Sie es erneut." };

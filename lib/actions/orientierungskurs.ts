@@ -141,7 +141,7 @@ export async function registerCourseParticipant(input: CourseParticipantInput): 
     ]);
   };
   const [mailSent] = await Promise.all([
-    result === "saved" ? sendCourseMailOnce(client, "participant:" + id, () => sendParticipantConfirmation(client, latest, email, firstName)) :
+    result === "saved" ? sendCourseMailOnce(client, "participant:" + id, () => sendParticipantConfirmation(client, latest, email, firstName, id)) :
       result === "waitlisted" ? sendCourseMailOnce(client, "waitlist:" + id, () => sendCourseWaitlistConfirmation(client, latest, email, firstName)) : true,
     notifyWhenFull(),
   ]);
