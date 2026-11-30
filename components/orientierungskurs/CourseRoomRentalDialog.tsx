@@ -14,8 +14,7 @@ export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const infoId = useId();
-  const [showInfo, setShowInfo] = useState(false);
+  const descriptionId = useId();
   const [renting, setRenting] = useState(false);
   const [rental, setRental] = useState<CourseRoomRental>({ iban: "", bank: "" });
   const feedback = useCourseFormFeedback();
@@ -37,26 +36,21 @@ export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby={titleId}
+    <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={renting ? undefined : descriptionId}
       onCancel={(event) => { event.preventDefault(); onDismiss(); }}
       className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl border border-[#e7b184] bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/45 sm:p-6">
       <h2 ref={title} id={titleId} tabIndex={-1} className="text-xl font-extrabold text-[#123947]">
-        {renting ? "Raummiete zur Buchung hinzufügen" : "Möchten Sie den Seminarraum gebührenpflichtig vermieten?"}
+        {renting ? "Angaben zur Raumvermietung" : "Möchten Sie Ihren Seminarraum vermieten?"}
       </h2>
 
       {!renting && (
         <>
-          <button type="button" aria-expanded={showInfo} aria-controls={infoId} onClick={() => setShowInfo((open) => !open)}
-            className="mt-3 flex min-h-11 items-center gap-2 rounded-lg px-1 text-left text-sm font-bold text-[#0f5891] underline underline-offset-2 focus-visible:outline focus-visible:outline-2">
-            <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-full bg-[#12629d] text-lg text-white no-underline">i</span>
-            Informationen zur Raummiete
-          </button>
-          <div id={infoId} hidden={!showInfo} className="mt-2 rounded-xl bg-[#edf6ff] p-3 text-sm leading-relaxed text-[#153b55]">
-            <p>Die Pflegekasse übernimmt die Raumgebühren von 80 € für einen Seminarraum, den Sie am Kurstag halbtags bereitstellen.</p>
-          </div>
+          <p id={descriptionId} className="mt-3 rounded-xl bg-[#edf6ff] p-3 text-sm leading-relaxed text-[#153b55]">
+            Für die halbtägige Nutzung Ihres Seminarraums am Kurstag erhalten Sie <strong>80 € Raummiete</strong>. Die Kosten dafür übernimmt die Pflegekasse.
+          </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={courseButton} onClick={() => setRenting(true)}>Ja, Raum vermieten</button>
-            <button type="button" className={courseSecondary} onClick={() => onConfirm()}>Nein, ohne Raummiete buchen</button>
+            <button type="button" className={courseSecondary} onClick={() => onConfirm()}>Nein, nur Kurs buchen</button>
           </div>
           <button type="button" onClick={onDismiss} className="mt-3 min-h-11 rounded px-1 text-sm font-semibold text-[#0F4F68] underline">
             Zur Buchung zurück
@@ -69,7 +63,7 @@ export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
           <CourseRoomRentalFields value={rental} onChange={setRental} field={feedback.field} clear={feedback.clear} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} onClick={() => setRenting(false)}>Zurück zur Frage</button>
-            <button type="submit" className={courseButton}>Termin mit Raummiete buchen</button>
+            <button type="submit" className={courseButton}>Termin buchen und Raum vermieten</button>
           </div>
         </form>
       )}

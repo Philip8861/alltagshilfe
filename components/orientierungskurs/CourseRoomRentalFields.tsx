@@ -49,7 +49,7 @@ export function CourseRoomRentalFields({ value, onChange, field, clear }: {
     <fieldset className="grid gap-3 rounded-lg border border-[#cfe2e7] p-3">
       <legend className="px-1 font-semibold">Angaben zur Raummiete</legend>
       <p className="text-sm text-slate-700">
-        Die halbtägige Raummiete beträgt {amounts.net} vor Umsatzsteuer.
+        Für die halbtägige Raumvermietung erhalten Sie {amounts.net} vor Umsatzsteuer.
       </p>
       <label className="grid gap-1.5 text-sm font-bold text-slate-800">
         Umsatzsteuer für die Raummiete
