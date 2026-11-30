@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { normalizeIban, roomRentalIbanError } from "@/lib/orientierungskurs/iban";
 import {
-  isGermanIban, normalizeGermanIban, roomRentalAmounts, ROOM_RENTAL_NET_CENTS, ROOM_RENTAL_VAT_TREATMENTS, type CourseRoomRental,
+  roomRentalAmounts, ROOM_RENTAL_NET_CENTS, ROOM_RENTAL_VAT_TREATMENTS, type CourseRoomRental,
 } from "@/lib/orientierungskurs/room-rental";
 import type { CourseFieldFeedback } from "./form-feedback";
 import { CourseField, CourseFieldError, courseField } from "./ui";
@@ -32,16 +33,16 @@ export function CourseRoomRentalFields({ value, onChange, field, clear }: {
   const namedBank = banks.find(([code]) => code === bankCode);
   const suggestions = new Set<string>();
   if (namedBank) suggestions.add(namedBank[1] + " · " + namedBank[2]);
-  if (search.join("").length >= 2) {
+  if (search.join("").length >= 2 && (value.iban.length < 2 || value.iban.startsWith("DE"))) {
     for (const [, name, city] of banks) {
       const option = name + " · " + city;
       if (search.every((term) => option.toLowerCase().includes(term))) suggestions.add(option);
       if (suggestions.size >= 12) break;
     }
   }
-  const invalid = Boolean(value.iban) && (value.iban.length > 22 || (ibanTouched && !isGermanIban(value.iban)));
   const vat = field("rentalVatTreatment");
   const iban = field("rentalIban");
+  const ibanError = iban.error ?? (ibanTouched && value.iban ? roomRentalIbanError(value.iban) : undefined);
   const amounts = roomRentalAmounts(ROOM_RENTAL_NET_CENTS, value.vatTreatment);
 
   return (
@@ -67,14 +68,10 @@ export function CourseRoomRentalFields({ value, onChange, field, clear }: {
       {value.vatTreatment === "standard" && <p className="text-sm font-semibold text-slate-800">
         {amounts.net} netto + {amounts.vat} Umsatzsteuer = {amounts.total} brutto.
       </p>}
-      <CourseField label="Deutsche IBAN" name="rentalIban" required autoComplete="off" spellCheck={false}
-        aria-invalid={invalid || undefined} aria-describedby={iban.error ? undefined : feedbackId} value={value.iban}
+      <CourseField label="IBAN" name="rentalIban" required autoComplete="off" spellCheck={false} value={value.iban}
+        error={ibanError} errorId={ibanError ? iban.errorId ?? feedbackId : undefined}
         onBlur={() => setIbanTouched(true)}
-        onChange={(event) => onChange({ ...value, iban: normalizeGermanIban(event.target.value) })} {...iban} />
-      {!iban.error && <p id={feedbackId} className={invalid ? "text-sm text-red-800" : "text-sm text-slate-700"}>
-        {invalid ? "Die deutsche IBAN muss mit DE beginnen, 22 Zeichen haben und eine gültige Prüfziffer enthalten."
-          : "DE und 20 Ziffern. Leerzeichen werden entfernt."}
-      </p>}
+        onChange={(event) => onChange({ ...value, iban: normalizeIban(event.target.value) })} />
       <CourseField label="Kreditinstitut" name="rentalBank" required maxLength={120} list={banksId}
         autoComplete="off" value={value.bank} onChange={(event) => onChange({ ...value, bank: event.target.value })}
         {...field("rentalBank")} />

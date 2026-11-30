@@ -16,15 +16,3 @@ export function roomRentalAmounts(netCents: number, vatTreatment?: RoomRentalVat
   const vatCents = vatTreatment === "standard" ? Math.round(netCents * ROOM_RENTAL_VAT_PERCENT / 100) : 0;
   return { net: formatPrice(netCents), vat: formatPrice(vatCents), total: formatPrice(netCents + vatCents) };
 }
-
-export function normalizeGermanIban(value: string): string {
-  return value.replace(/[\s\u200b]/gu, "").toUpperCase();
-}
-
-export function isGermanIban(value: string): boolean {
-  if (!/^DE\d{20}$/.test(value)) return false;
-  const digits = value.slice(4) + "1314" + value.slice(2, 4);
-  let remainder = 0;
-  for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
-  return remainder === 1;
-}

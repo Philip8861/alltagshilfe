@@ -4,7 +4,7 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { inviteCourseEmployer } from "@/lib/actions/orientierungskurs";
 import { courseInvitationSchema } from "@/lib/validations/orientierungskurs";
 import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
-import { CourseField, CourseFieldError, courseButton, courseCard, courseField, courseResendButton } from "./ui";
+import { CourseField, CourseFieldError, courseButton, courseCard, courseField } from "./ui";
 
 export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] }) {
   const [email, setEmail] = useState("");
@@ -98,7 +98,7 @@ export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] 
           {nameUnknown && <p className="text-slate-700">Die Einladung beginnt mit „Sehr geehrte Damen und Herren,“.</p>}
         </fieldset>
         {resend && <p className="text-sm text-slate-700">An diese E-Mail-Adresse wurde bereits eine Einladung verschickt.</p>}
-        <button type="submit" className={resend ? courseResendButton : courseButton} disabled={pending}>
+        <button type="submit" className={courseButton} disabled={pending}>
           {pending ? "Wird versendet …" : resend ? "Erneut absenden" : "Einladung versenden"}
         </button>
       </form>

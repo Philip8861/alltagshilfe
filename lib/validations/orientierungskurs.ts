@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { COURSE_TIMES, validCourseDate } from "@/lib/orientierungskurs/slots";
 import { INFO_APPOINTMENT_TIMES } from "@/lib/orientierungskurs/info-slots";
-import { isGermanIban, normalizeGermanIban, ROOM_RENTAL_VAT_TREATMENTS } from "@/lib/orientierungskurs/room-rental";
+import { normalizeIban, roomRentalIbanError } from "@/lib/orientierungskurs/iban";
+import { ROOM_RENTAL_VAT_TREATMENTS } from "@/lib/orientierungskurs/room-rental";
 
 export const courseEmail = z.string().trim().max(254)
   .email("Bitte geben Sie eine gültige E-Mail-Adresse an.")
@@ -45,8 +46,11 @@ const publicBookingFields = bookingFields.extend({
 });
 const optionalRoom = z.string().trim().max(100).optional();
 export const courseRoomRentalSchema = z.object({
-  iban: z.string().max(160).transform(normalizeGermanIban)
-    .refine(isGermanIban, "Bitte prüfen Sie Ihre deutsche IBAN (DE und 20 Ziffern)."),
+  iban: z.string().max(160, "Bitte prüfen Sie die Anzahl der Zeichen in Ihrer IBAN.").transform(normalizeIban)
+    .superRefine((value, context) => {
+      const message = roomRentalIbanError(value);
+      if (message) context.addIssue({ code: z.ZodIssueCode.custom, message });
+    }),
   bank: requiredText(120, "Bitte geben Sie das Kreditinstitut an."),
   vatTreatment: z.enum(ROOM_RENTAL_VAT_TREATMENTS).optional(),
 });

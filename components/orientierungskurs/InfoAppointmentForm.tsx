@@ -126,7 +126,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
               <button type="button" aria-pressed={day === date} title={holiday}
                 aria-label={formatDateLongDe(day) + (holiday ? ", " + holiday : "")}
                 className={"min-h-11 w-full rounded-lg text-sm font-bold focus-visible:outline focus-visible:outline-2 disabled:text-slate-500 " +
-                  (holiday ? "bg-amber-50" : day === date ? "bg-[#ffd1aa] text-[#50270e]" : "enabled:bg-[#fff2e6] enabled:text-[#663812]")}
+                  (holiday ? "bg-amber-50" : day === date ? "bg-[#0F4F68] text-white" : "enabled:bg-[#edf6f8] enabled:text-[#0F4F68]")}
                 disabled={pending || !calendar?.ok || !calendar.times[day]?.length}
                 onClick={() => { setDate(day); setTime(""); }}>
                 {Number(day.slice(-2))}
@@ -150,7 +150,7 @@ export function InfoAppointmentForm({ earliestDate }: { earliestDate: string }) 
               <legend className="mb-2 font-extrabold text-[#123947]">{formatDateLongDe(date)}</legend>
               <div className="grid grid-cols-2 gap-2">
                 {calendar.times[date]?.map((slot) => (
-                  <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#e4b188] bg-[#fff4e8] px-2 text-sm font-bold text-[#663812] has-[:checked]:bg-[#ffdfc0]">
+                  <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#a8c6d1] bg-white px-2 text-sm font-bold text-[#0F4F68] has-[:checked]:bg-[#dbeef2]">
                     <input name="time" type="radio" value={slot} checked={slot === time} className="accent-[#0F4F68]"
                       onChange={() => setTime(slot)} />
                     {slot} Uhr

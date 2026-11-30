@@ -209,7 +209,7 @@ async function BookedCourses({ requestedMonth, day, today, url }: {
                 <Link href={url(month, date)} aria-current={date === day ? "date" : undefined}
                   aria-label={formatDateLongDe(date) + ", " + count + (count === 1 ? " Kurs" : " Kurse")}
                   className={"flex min-h-11 flex-col items-center justify-center rounded-lg text-sm font-extrabold leading-tight " +
-                    (date === day ? "bg-[#ffd1aa] text-[#50270e]" : "bg-[#fff2e6] text-[#663812] hover:bg-[#ffe5cf]")}>
+                    (date === day ? "bg-[#0F4F68] text-white" : holiday ? "bg-amber-50 text-[#0F4F68]" : "bg-[#e8f3f5] text-[#0F4F68] hover:bg-[#d9ecef]")}>
                   {Number(date.slice(-2))}<span aria-hidden="true" className="text-[10px] font-semibold">{count} {count === 1 ? "Kurs" : "Kurse"}</span>
                 </Link>
               ) : (
@@ -295,7 +295,7 @@ export async function CourseDashboard({ search, admin = false }: { search: Cours
       <nav className="flex flex-wrap gap-2" aria-label="Verwaltungsbereiche der Pflegekurse">
         {tabs.map(({ id, label }) => (
           <Link key={id} href={url(id)} aria-current={id === section ? "page" : undefined}
-            className={courseSecondary + (id === section ? " !border-[#cf8b50] !bg-[#ffdfc0] !text-[#50270e]" : "")}>
+            className={courseSecondary + (id === section ? " !border-[#0F4F68] !bg-[#0F4F68] !text-white" : "")}>
             {label}
           </Link>
         ))}

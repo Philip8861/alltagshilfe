@@ -82,7 +82,7 @@ export function CourseRescheduleForm({ id, code, revision, date, time, earliestD
             const selectable = slots?.some((slot) => day !== date || slot !== time.slice(0, 5));
             return (
               <button type="button" className={"min-h-11 w-full rounded-lg text-sm font-bold disabled:text-slate-500 " +
-                (day === selectedDate && selectable ? "bg-[#ffd1aa] text-[#50270e]" : "enabled:bg-[#fff2e6] enabled:text-[#663812]")}
+                (holiday ? "bg-amber-50" : day === selectedDate && selectable ? "bg-[#0F4F68] text-white" : "enabled:bg-[#edf6f8] enabled:text-[#0F4F68]")}
                 disabled={pending || !selectable || Boolean(holiday)} aria-label={formatDateLongDe(day) + (holiday ? ", " + holiday : "")}
                 aria-pressed={day === selectedDate} onClick={() => { setDate(day); setTime(""); }}>
                 {Number(day.slice(-2))}

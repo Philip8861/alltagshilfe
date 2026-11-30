@@ -229,7 +229,7 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
                 const holiday = courseHoliday(day);
                 return (
                   <button type="button" className={"min-h-11 w-full rounded-lg text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 disabled:text-slate-500 " +
-                    (holiday ? "bg-amber-50" : day === date ? "bg-[#ffd1aa] text-[#50270e]" : "enabled:bg-[#fff2e6] enabled:text-[#663812] enabled:hover:bg-[#ffe5cf]")}
+                    (holiday ? "bg-amber-50" : day === date ? "bg-[#0F4F68] text-white" : "enabled:bg-[#edf6f8] enabled:text-[#0F4F68] enabled:hover:bg-[#dbedf1]")}
                     disabled={Boolean(holiday) || !calendar?.ok || !calendar.times[day]?.length} title={holiday}
                     aria-pressed={day === date} aria-label={formatDateLongDe(day) + (holiday ? ", " + holiday : "")}
                     onClick={() => { setDate(day); setTime(""); }}>
@@ -254,7 +254,7 @@ export function BookingWizard({ earliestDate, onlineAvailable, outreachCode }: {
                   <legend className="mb-3 font-bold text-[#123947]">{formatDateLongDe(date)}</legend>
                   <div className="flex flex-wrap gap-2">
                     {calendar.times[date]?.map((slot) => (
-                      <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#e4b188] bg-[#fff4e8] px-2 text-sm font-bold text-[#663812] has-[:checked]:border-[#ad4508] has-[:checked]:bg-[#ffdfc0]">
+                      <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#a8c6d1] bg-white px-2 text-sm font-bold text-[#0F4F68] has-[:checked]:border-[#0F4F68] has-[:checked]:bg-[#dbeef2]">
                         <input type="radio" name="slot" value={slot} checked={time === slot}
                           onChange={() => setTime(slot)} className="accent-[#0F4F68]" />{courseTimeLabel(slot)}
                       </label>
