@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COURSE_TIMES, validCourseDate } from "@/lib/orientierungskurs/slots";
+import { COURSE_TIMES, courseTimesConflict, validCourseDate } from "@/lib/orientierungskurs/slots";
 import { INFO_APPOINTMENT_TIMES } from "@/lib/orientierungskurs/info-slots";
 import { normalizeIban, roomRentalIbanError } from "@/lib/orientierungskurs/iban";
 import { ROOM_RENTAL_VAT_TREATMENTS } from "@/lib/orientierungskurs/room-rental";
@@ -43,6 +43,7 @@ const coursePostalAddress = z.object({
 const publicBookingFields = bookingFields.extend({
   companyAddress: coursePostalAddress,
   contactGreeting: z.object({ salutation: personalSalutation, lastName: salutationLastName }),
+  secondSlot: bookingFields.pick({ id: true, date: true, time: true }).optional(),
 });
 const optionalRoom = z.string().trim().max(100).optional();
 export const courseRoomRentalSchema = z.object({
@@ -61,7 +62,11 @@ export const publicCourseBookingSchema = z.discriminatedUnion("format", [
     roomRental: courseRoomRentalSchema.optional(),
   }),
   publicBookingFields.extend({ format: z.literal("online") }),
-]);
+]).refine(({ id, date, time, secondSlot }) => !secondSlot ||
+  (id.toLowerCase() !== secondSlot.id.toLowerCase() && (date !== secondSlot.date || !courseTimesConflict(time, secondSlot.time))), {
+  path: ["secondSlot"],
+  message: "Bitte wählen Sie zwei unterschiedliche Termine mit mindestens einer Stunde Pause zwischen den Kursen.",
+});
 
 export type CoursePostalAddress = z.input<typeof coursePostalAddress>;
 export type PublicCourseBookingInput = z.input<typeof publicCourseBookingSchema>;

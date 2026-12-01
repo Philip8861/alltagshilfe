@@ -34,8 +34,14 @@ import {
 const UNAVAILABLE = "Das hat gerade nicht geklappt. Bitte versuchen Sie es erneut.";
 const RATE_MESSAGE = "Zu viele Versuche. Bitte warten Sie einen Moment und versuchen Sie es erneut.";
 type ActionError = { ok: false; message: string };
-type BookingResult = ActionError & { reloadCalendar?: boolean } |
-  { ok: true; url: string; confirmationSent: boolean; invitationSent: boolean; teamNotificationSent: boolean };
+type BookingResult = ActionError & { reloadCalendar?: boolean } | {
+  ok: true;
+  url: string;
+  courses: { url: string; date: string; time: string }[];
+  confirmationSent: boolean;
+  invitationSent: boolean;
+  teamNotificationSent: boolean;
+};
 type ParticipantResult = ActionError | { ok: true; status: "confirmed" | "waitlisted" | "existing"; needsMailRetry: boolean };
 
 export async function getCourseAvailability(month: string): Promise<ActionError |
@@ -81,29 +87,41 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
     ...parsed.data, companyAddress, address: formatCoursePostalAddress(parsed.data.trainingAddress ?? parsed.data.companyAddress),
   } : { ...parsed.data, companyAddress };
   const rental = parsed.data.format === "onsite" ? parsed.data.roomRental : undefined;
-  const result = await saveCourse(client, details, outreachCode, rental);
+  const result = await saveCourse(client, details, outreachCode, rental, parsed.data.secondSlot);
   if ("error" in result) {
-    if (result.error === "closed") return { ok: false, message: "Dieser Termin ist nicht buchbar. Bitte wählen Sie einen freien Werktag.", reloadCalendar: true };
     if (result.error === "storage") return { ok: false, message: UNAVAILABLE };
+    if (parsed.data.secondSlot) return { ok: false, message: "Mindestens einer der Termine ist nicht mehr verfügbar. Bitte wählen Sie die Termine erneut.", reloadCalendar: true };
+    if (result.error === "closed") return { ok: false, message: "Dieser Termin ist nicht buchbar. Bitte wählen Sie einen freien Werktag.", reloadCalendar: true };
     return { ok: false, message: "Dieser Termin ist inzwischen belegt oder vergangen. Bitte wählen Sie einen anderen.", reloadCalendar: true };
   }
   const course = result.booking;
   refreshCourseOutreach();
-  const url = participationUrl(origin, course.registration_code);
+  const bookings = result.second ? [result, result.second] : [result];
+  const courses = bookings.map(({ booking }) => ({
+    url: participationUrl(origin, booking.registration_code), date: booking.slot_date, time: booking.slot_time,
+  }));
+  const { url } = courses[0];
   let estimate: RoomRentalEstimate | undefined;
+  let secondEstimate: RoomRentalEstimate | undefined;
   try {
     if (result.roomRental) estimate = await createRoomRentalEstimate(course, result.roomRental);
+    if (result.second?.roomRental) secondEstimate = await createRoomRentalEstimate(result.second.booking, result.second.roomRental);
   } catch {
     console.error("[orientierungskurs] Kostenvoranschlag konnte nicht erstellt werden");
-    return { ok: true, url, confirmationSent: false, teamNotificationSent: false, invitationSent: false };
+    return { ok: true, url, courses, confirmationSent: false, teamNotificationSent: false, invitationSent: false };
   }
-  const [confirmationSent, teamNotificationSent] = await Promise.all([
-    sendCourseMailOnce(client, "booking:" + course.id, () => sendBookingConfirmation(client, course, estimate)),
+  const additional = result.second ? { booking: result.second.booking, estimate: secondEstimate } : undefined;
+  const [confirmationSent, ...teamNotifications] = await Promise.all([
+    sendCourseMailOnce(client, (additional ? "booking-group:" : "booking:") + course.id,
+      () => sendBookingConfirmation(client, course, estimate, additional)),
     notifyCourseTeamOfBooking(client, course, origin, estimate),
+    ...(additional ? [notifyCourseTeamOfBooking(client, additional.booking, origin, additional.estimate)] : []),
   ]);
-  const invitationSent = confirmationSent &&
-    await sendCourseMailOnce(client, "share:" + course.id, () => sendShareableInvitation(client, course, url));
-  return { ok: true, url, confirmationSent, invitationSent, teamNotificationSent };
+  const invitationSent = confirmationSent && (await Promise.all(bookings.map(({ booking }, index) =>
+    sendCourseMailOnce(client, "share:" + booking.id,
+      () => sendShareableInvitation(client, booking, courses[index].url, Boolean(additional))),
+  ))).every(Boolean);
+  return { ok: true, url, courses, confirmationSent, invitationSent, teamNotificationSent: teamNotifications.every(Boolean) };
 }
 
 export async function registerCourseParticipant(input: CourseParticipantInput): Promise<ParticipantResult> {

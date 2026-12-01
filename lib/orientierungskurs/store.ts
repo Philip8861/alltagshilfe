@@ -6,7 +6,7 @@ import {
   LEGACY_ROOM_RENTAL_NET_CENTS_WITH_VAT, ROOM_RENTAL_NET_CENTS,
   type BookedRoomRental, type CourseRoomRental, type RoomRentalVatTreatment,
 } from "./room-rental";
-import { availableCourseTimes, isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
+import { availableCourseTimes, courseTimesConflict, isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
 import { deleteCourseTeamsMeeting, moveCourseTeamsMeeting, teamsCourseBookingAvailable } from "./teams";
 
 export const COURSE_BOOKINGS = "orientierungskurs_bookings";
@@ -15,7 +15,7 @@ export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted,cancelled_at)";
 const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at,teams_meeting_id,teams_organizer_id,teams_sync_pending";
-const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment,rent_net_cents";
+const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment,rent_net_cents,booking_group_id";
 const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
 export type Booking = CourseSlot & {
@@ -46,12 +46,15 @@ export type Participant = { id: string; first_name: string; last_name: string; e
 export type DashboardBooking = Booking & { orientierungskurs_participants: Participant[] };
 type BookingInput = z.output<typeof courseBookingSchema>;
 type PrivateBooking = Booking & {
+  booking_group_id: string | null;
   rent_iban: string | null;
   rent_bank: string | null;
   rent_vat_treatment: Exclude<RoomRentalVatTreatment, "pending"> | null;
   rent_net_cents: number | null;
 };
 type CourseUpdateError = "taken" | "closed" | "online" | "storage" | "stale";
+type SavedCourse = { booking: Booking; roomRental?: BookedRoomRental };
+type NewCourseResult = SavedCourse & { second?: SavedCourse } | { error: "taken" | "past" | "closed" | "storage" };
 
 export async function loadCourseMonth(client: SupabaseClient, month: string, exceptCourse?: string): Promise<CourseSlot[] | null> {
   const query = client.from(COURSE_BOOKINGS).select("slot_date,slot_time,format")
@@ -176,22 +179,26 @@ export async function saveCourse(
   input: BookingInput,
   outreachCode: string | null,
   roomRental?: CourseRoomRental,
-): Promise<{ booking: Booking; roomRental?: BookedRoomRental } | { error: "taken" | "past" | "closed" | "storage" }> {
+  secondSlot?: Pick<BookingInput, "id" | "date" | "time">,
+): Promise<NewCourseResult> {
+  const first = { ...input, id: input.id.toLowerCase() };
+  const second = secondSlot ? { ...input, ...secondSlot, id: secondSlot.id.toLowerCase() } : undefined;
+  if (second && (first.id === second.id || (first.date === second.date && courseTimesConflict(first.time, second.time)))) {
+    return { error: "taken" };
+  }
+  const inputs = second ? [first, second] : [first];
+  const ids = inputs.map(({ id }) => id);
   const vatTreatment = roomRental?.vatTreatment;
-  const fields = {
-    ...bookingFields(input),
+  const fields = inputs.map((entry) => ({
+    id: entry.id,
+    ...bookingFields(entry),
+    booking_group_id: second ? first.id : null,
     rent_iban: roomRental?.iban ?? null,
     rent_bank: roomRental?.bank ?? null,
     rent_vat_treatment: vatTreatment === "pending" ? null : vatTreatment ?? null,
-  };
+  }));
 
-  async function existing(): Promise<PrivateBooking | null> {
-    const { data } = await client.from(COURSE_BOOKINGS).select(BOOKING_RENTAL_FIELDS).eq("id", input.id).maybeSingle<PrivateBooking>();
-    if (!data || !Object.entries(fields).every(([key, value]) => data[key as keyof PrivateBooking] === value)) return null;
-    return data;
-  }
-
-  function savedBooking({ rent_iban, rent_bank, rent_vat_treatment, rent_net_cents, ...booking }: PrivateBooking) {
+  function savedBooking({ rent_iban, rent_bank, rent_vat_treatment, rent_net_cents, ...booking }: PrivateBooking): SavedCourse {
     const netCents = rent_net_cents ?? (rent_vat_treatment === "standard" ? LEGACY_ROOM_RENTAL_NET_CENTS_WITH_VAT : ROOM_RENTAL_NET_CENTS);
     return {
       booking,
@@ -200,33 +207,53 @@ export async function saveCourse(
     };
   }
 
+  function savedResult(rows: PrivateBooking[]): NewCourseResult {
+    const ordered = ids.map((id) => rows.find((row) => row.id === id));
+    const [main, additional] = ordered;
+    if (!main || (second && !additional)) return { error: "storage" };
+    if (main.cancelled_at || additional?.cancelled_at) return { error: "closed" };
+    return { ...savedBooking(main), second: additional ? savedBooking(additional) : undefined };
+  }
+
+  async function existing(): Promise<NewCourseResult | null> {
+    const { data, error } = await client.from(COURSE_BOOKINGS).select(BOOKING_RENTAL_FIELDS)
+      .in("id", ids).returns<PrivateBooking[]>();
+    if (error || !data) return { error: "storage" };
+    if (!data.length) return null;
+    if (data.length !== fields.length || !fields.every((requested) => {
+      const saved = data.find((row) => row.id === requested.id);
+      return saved && Object.entries(requested).every(([key, value]) => saved[key as keyof PrivateBooking] === value);
+    })) return { error: "taken" };
+    return savedResult(data);
+  }
+
   const saved = await existing();
-  if (saved) return saved.cancelled_at ? { error: "closed" } : savedBooking(saved);
-  if (!startsInFuture(input.date, input.time)) return { error: "past" };
-  if (!isCourseWorkday(input.date)) return { error: "closed" };
+  if (saved) return saved;
+  if (inputs.some(({ date, time }) => !startsInFuture(date, time))) return { error: "past" };
+  if (inputs.some(({ date }) => !isCourseWorkday(date))) return { error: "closed" };
   if (input.format === "online" && teamsCourseBookingAvailable()) {
-    const month = await loadCourseMonth(client, input.date.slice(0, 7));
-    if (!month) return { error: "storage" };
-    const occupied = month.filter((slot) => slot.slot_date === input.date).map((slot) => slot.slot_time);
-    if (!availableCourseTimes(input.date, occupied).includes(input.time)) {
-      const repeated = await existing();
-      return repeated && !repeated.cancelled_at ? savedBooking(repeated) : { error: "taken" };
+    for (const { date, time } of inputs) {
+      const month = await loadCourseMonth(client, date.slice(0, 7));
+      if (!month) return { error: "storage" };
+      const occupied = month.filter((slot) => slot.slot_date === date).map((slot) => slot.slot_time);
+      if (!availableCourseTimes(date, occupied).includes(time)) return await existing() ?? { error: "taken" };
     }
   }
-  const meeting = input.format === "online" ? await createCourseVideoMeeting(input.id, input.date, input.time) : null;
 
-  const { data, error } = await client.from(COURSE_BOOKINGS)
-    .insert({ id: input.id, ...fields, meeting_url: meeting?.url ?? null, outreach_code: outreachCode,
+  const rows = await Promise.all(inputs.map(async (entry, index) => {
+    const meeting = entry.format === "online" ? await createCourseVideoMeeting(entry.id, entry.date, entry.time) : null;
+    return { ...fields[index], meeting_url: meeting?.url ?? null, outreach_code: outreachCode,
       teams_meeting_id: meeting?.teams?.meetingId ?? null, teams_organizer_id: meeting?.teams?.organizerId ?? null,
-      rent_net_cents: roomRental ? ROOM_RENTAL_NET_CENTS : null })
-    .select(BOOKING_RENTAL_FIELDS).single<PrivateBooking>();
-  if (!error) return savedBooking(data);
-  if (error.code === "23505" || error.code === "23P01") {
-    const repeated = await existing();
-    if (repeated?.cancelled_at) return { error: "closed" };
-    return repeated ? savedBooking(repeated) : { error: "taken" };
+      rent_net_cents: roomRental ? ROOM_RENTAL_NET_CENTS : null };
+  }));
+  rows.sort((a, b) => a.slot_date.localeCompare(b.slot_date) || a.slot_time.localeCompare(b.slot_time));
+  const { data, error } = await client.from(COURSE_BOOKINGS)
+    .insert(rows).select(BOOKING_RENTAL_FIELDS).returns<PrivateBooking[]>();
+  if (!error && data) return savedResult(data);
+  if (error?.code === "23505" || error?.code === "23P01" || error?.code === "40P01") {
+    return await existing() ?? { error: "taken" };
   }
-  console.error("[orientierungskurs] booking", error.code);
+  console.error("[orientierungskurs] booking", error?.code);
   return { error: "storage" };
 }
 

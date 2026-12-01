@@ -7,7 +7,8 @@ import { CourseRoomRentalFields } from "./CourseRoomRentalFields";
 import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
 import { courseButton, courseSecondary } from "./ui";
 
-export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
+export function CourseRoomRentalDialog({ bothDates, onConfirm, onDismiss }: {
+  bothDates?: boolean;
   onConfirm: (rental?: CourseRoomRental) => void;
   onDismiss: () => void;
 }) {
@@ -46,11 +47,12 @@ export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
       {!renting && (
         <>
           <p id={descriptionId} className="mt-3 rounded-xl bg-[#edf6ff] p-3 text-sm leading-relaxed text-[#153b55]">
-            Für die halbtägige Nutzung Ihres Seminarraums am Kurstag erhalten Sie <strong>80 € Raummiete</strong>. Die Kosten dafür übernimmt die Pflegekasse.
+            {bothDates ? <>Für die halbtägige Nutzung Ihres Seminarraums erhalten Sie <strong>80 € Raummiete pro Termin</strong>. Die Auswahl gilt für beide Termine.</>
+              : <>Für die halbtägige Nutzung Ihres Seminarraums am Kurstag erhalten Sie <strong>80 € Raummiete</strong>.</>} Die Kosten dafür übernimmt die Pflegekasse.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={courseButton} onClick={() => setRenting(true)}>Ja, Raum vermieten</button>
-            <button type="button" className={courseSecondary} onClick={() => onConfirm()}>Nein, nur Kurs buchen</button>
+            <button type="button" className={courseSecondary} onClick={() => onConfirm()}>{bothDates ? "Nein, nur Kurse buchen" : "Nein, nur Kurs buchen"}</button>
           </div>
           <button type="button" onClick={onDismiss} className="mt-3 min-h-11 rounded px-1 text-sm font-semibold text-[#0F4F68] underline">
             Zur Buchung zurück
@@ -63,7 +65,7 @@ export function CourseRoomRentalDialog({ onConfirm, onDismiss }: {
           <CourseRoomRentalFields value={rental} onChange={setRental} field={feedback.field} clear={feedback.clear} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} onClick={() => setRenting(false)}>Zurück zur Frage</button>
-            <button type="submit" className={courseButton}>Termin buchen und Raum vermieten</button>
+            <button type="submit" className={courseButton}>{bothDates ? "Termine buchen und Raum vermieten" : "Termin buchen und Raum vermieten"}</button>
           </div>
         </form>
       )}

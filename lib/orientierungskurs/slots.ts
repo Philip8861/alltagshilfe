@@ -97,11 +97,13 @@ export function courseTimeLabel(slotTime: string): string {
   return start + "–" + end + " Uhr";
 }
 
+export function courseTimesConflict(first: string, second: string): boolean {
+  return Math.abs(Number(first.slice(0, 2)) - Number(second.slice(0, 2))) < DURATION_HOURS + BUFFER_HOURS;
+}
+
 export function availableCourseTimes(date: string, bookings: string[], now = new Date()): string[] {
   if (!isCourseWorkday(date)) return [];
   return COURSE_TIMES.filter((start) =>
-    startsInFuture(date, start, now) && bookings.every((booked) =>
-      Math.abs(Number(start.slice(0, 2)) - Number(booked.slice(0, 2))) >= DURATION_HOURS + BUFFER_HOURS,
-    ),
+    startsInFuture(date, start, now) && bookings.every((booked) => !courseTimesConflict(start, booked)),
   );
 }

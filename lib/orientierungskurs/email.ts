@@ -188,20 +188,36 @@ function formalGreeting(salutation?: "frau" | "herr" | null, lastName?: string |
   return (salutation === "frau" ? "Sehr geehrte Frau " : "Sehr geehrter Herr ") + lastName + ",";
 }
 
-export function sendBookingConfirmation(client: SupabaseClient, course: Booking, estimate?: RoomRentalEstimate) {
+export function sendBookingConfirmation(
+  client: SupabaseClient, course: Booking, estimate?: RoomRentalEstimate,
+  second?: { booking: Booking; estimate?: RoomRentalEstimate },
+) {
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
+  const rows = courseRows(course);
+  const calendarLinks = courseCalendarLinks(course);
+  const estimates = [estimate, second?.estimate].filter((value) => value !== undefined);
+  if (second) {
+    rows[0].label = "Termin 1";
+    rows.splice(1, 0, { label: "Termin 2", value: courseRows(second.booking)[0].value });
+    const firstLinks = calendarLinks.map(({ label, href }) => ({ label: "Termin 1 · " + label, href }));
+    const secondLinks = courseCalendarLinks(second.booking).map(({ label, href }) => ({ label: "Termin 2 · " + label, href }));
+    calendarLinks.splice(0, calendarLinks.length, ...firstLinks, ...secondLinks);
+  }
   return sendCourseMail(client, {
     to: course.contact_email,
-    subject: "Buchungsbestätigung · " + COURSE_TITLE,
-    headline: "Ihr Orientierungskurs ist gebucht",
-    message: greeting + "\n\nhiermit bestätigen wir Ihnen die Buchung des kostenlosen Kurses „" + COURSE_TITLE + "“.",
-    rows: [...courseRows(course), ...venueRows(course), ...companyRows(course)],
-    calendarLinks: courseCalendarLinks(course),
-    attachments: estimate ? [estimate.attachment] : undefined,
+    subject: (second ? "Buchungsbestätigung für zwei Termine" : "Buchungsbestätigung") + " · " + COURSE_TITLE,
+    headline: second ? "Ihre beiden Kurstermine sind gebucht" : "Ihr Orientierungskurs ist gebucht",
+    message: greeting + "\n\nhiermit bestätigen wir Ihnen " + (second ? "beide Termine für den kostenlosen Kurs „" : "die Buchung des kostenlosen Kurses „") + COURSE_TITLE + "“.",
+    rows: [...rows, ...venueRows(course), ...companyRows(course)],
+    calendarLinks,
+    attachments: estimates.map(({ attachment }) => attachment),
     afterRows: [
-      ...(estimate ? ["Den Kostenvoranschlag für die Raummiete über " + estimate.priceLabel + " finden Sie im Anhang."] : []),
+      ...(estimates.length === 2 ? ["Die beiden Kostenvoranschläge für die Raummiete finden Sie im Anhang."]
+        : estimate ? ["Den Kostenvoranschlag für die Raummiete über " + estimate.priceLabel + " finden Sie im Anhang."] : []),
       "Wie geht es weiter?",
-      "In einer zweiten E-Mail erhalten Sie eine Einladung, die Sie direkt an Ihre Mitarbeitenden weiterleiten können. Die PDF im Anhang können Sie auch ausdrucken und aushängen. Interessierte melden sich über den Link oder QR-Code direkt und kostenlos an.",
+      second
+        ? "Sie erhalten für jeden Termin eine eigene E-Mail zum Weiterleiten. Jede enthält den Anmeldelink und einen Aushang mit QR-Code für den jeweiligen Termin."
+        : "In einer zweiten E-Mail erhalten Sie eine Einladung, die Sie direkt an Ihre Mitarbeitenden weiterleiten können. Die PDF im Anhang können Sie auch ausdrucken und aushängen. Interessierte melden sich über den Link oder QR-Code direkt und kostenlos an.",
       "Pro Termin stehen " + COURSE_PARTICIPANT_LIMIT + " Plätze zur Verfügung. Sobald alle Plätze vergeben sind, benachrichtigen wir Sie per E-Mail. Weitere Interessierte können sich auf die Warteliste setzen lassen.",
       ...(course.format === "online" ? ["Bestätigte Teilnehmende erhalten die Meeting-Einladung mit dem Zugangslink drei Tage vor dem Kurs in einer separaten E-Mail."] : []),
       "Etwa eine Woche vor dem Kurs melden wir uns bei Ihnen, um die letzten Details abzustimmen.",
@@ -209,7 +225,7 @@ export function sendBookingConfirmation(client: SupabaseClient, course: Booking,
   });
 }
 
-export async function sendShareableInvitation(client: SupabaseClient, course: Booking, link: string) {
+export async function sendShareableInvitation(client: SupabaseClient, course: Booking, link: string, includeDateInSubject = false) {
   const [template, qr] = await Promise.all([
     client.storage.from(COURSE_MATERIAL_BUCKET).download(COURSE_FLYER_OBJECT),
     QRCode.toBuffer(link, { width: 600, margin: 4, errorCorrectionLevel: "M" }),
@@ -222,7 +238,8 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
   const cid = "kursanmeldung@alltagshilfe-sued";
   return sendCourseMail(client, {
     to: course.contact_email,
-    subject: "Einladung · " + COURSE_TITLE,
+    subject: "Einladung · " + COURSE_TITLE + (includeDateInSubject ?
+      " · " + formatDateLongDe(course.slot_date) + ", " + courseTimeLabel(course.slot_time) : ""),
     headline: COURSE_TITLE,
     message: "Wie lassen sich Beruf und die Pflege eines Angehörigen vereinbaren? In unserem kostenlosen Orientierungskurs erfahren Sie, welche ersten Schritte im Pflegefall helfen und wo Sie Beratung und Entlastung finden.",
     rows: courseRows(course),

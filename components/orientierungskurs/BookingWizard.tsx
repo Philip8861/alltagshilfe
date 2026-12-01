@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { bookOrientationCourse, getCourseAvailability } from "@/lib/actions/orientierungskurs";
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
-import { COURSE_FORMAT_LABEL, courseHoliday, courseTimeLabel, type CourseFormat } from "@/lib/orientierungskurs/slots";
+import { COURSE_FORMAT_LABEL, courseHoliday, courseTimeLabel, courseTimesConflict, type CourseFormat } from "@/lib/orientierungskurs/slots";
 import type { CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
 import { publicCourseBookingSchema, type CoursePostalAddress, type PublicCourseBookingInput } from "@/lib/validations/orientierungskurs";
 import { courseFieldErrors, useCourseFormFeedback, type CourseFieldFeedback } from "./form-feedback";
@@ -52,6 +52,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
   const [month, setMonth] = useState(earliestDate.slice(0, 7));
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [firstSlot, setFirstSlot] = useState<{ date: string; time: string }>();
   const [calendar, setCalendar] = useState<Awaited<ReturnType<typeof getCourseAvailability>>>();
   const [revision, setRevision] = useState(0);
   const [contact, setContact] = useState(defaultContact);
@@ -68,6 +69,13 @@ export function BookingWizard({ earliestDate, outreachCode }: {
   const focusNext = useRef(false);
   const feedback = useCourseFormFeedback();
   const salutationFeedback = feedback.field("salutation");
+  const selectedSlots = firstSlot ? [firstSlot, { date, time }] : [{ date, time }];
+
+  function timesForDay(day: string) {
+    if (!calendar?.ok) return [];
+    const times = calendar.times[day] ?? [];
+    return firstSlot?.date === day ? times.filter((slot) => !courseTimesConflict(firstSlot.time, slot)) : times;
+  }
 
   useEffect(() => {
     if (focusNext.current) {
@@ -99,6 +107,25 @@ export function BookingWizard({ earliestDate, outreachCode }: {
     setMonth(adjacentMonth(month, change));
   }
 
+  function addSecondSlot() {
+    setFirstSlot({ date, time });
+    setDate("");
+    setTime("");
+    heading.current?.focus();
+  }
+
+  function removeSecondSlot() {
+    if (!firstSlot) return;
+    const firstMonth = firstSlot.date.slice(0, 7);
+    if (month !== firstMonth) {
+      setCalendar(undefined);
+      setMonth(firstMonth);
+    }
+    setDate(firstSlot.date);
+    setTime(firstSlot.time);
+    setFirstSlot(undefined);
+  }
+
   function submit(input: PublicCourseBookingInput) {
     setMessage("");
     startTransition(async () => {
@@ -108,6 +135,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
           if (result.reloadCalendar) {
             setDate("");
             setTime("");
+            setFirstSlot(undefined);
             setCalendar(undefined);
             setRevision((previous) => previous + 1);
             goTo(1);
@@ -131,7 +159,8 @@ export function BookingWizard({ earliestDate, outreachCode }: {
     const { firstName, lastName, room, ...details } = contact;
     const input = {
       ...details, contactName: firstName.trim() + " " + lastName.trim(), contactGreeting: { salutation, lastName },
-      date, time, format, website: String(fields.get("website") ?? ""), id: crypto.randomUUID(), outreachCode, companyAddress,
+      ...selectedSlots[0], format, website: String(fields.get("website") ?? ""), id: crypto.randomUUID(), outreachCode, companyAddress,
+      secondSlot: firstSlot ? { date, time, id: crypto.randomUUID() } : undefined,
       ...(format === "onsite" && {
         room, trainingAddress: separateTrainingAddress ? trainingAddress : undefined,
       }),
@@ -146,9 +175,13 @@ export function BookingWizard({ earliestDate, outreachCode }: {
 
   function confirmBooking(input: PublicCourseBookingInput) {
     const previous = request.current;
-    if (previous && JSON.stringify({ ...previous, id: input.id }) === JSON.stringify(input)) {
-      submit(previous);
-      return;
+    if (previous) {
+      const withPreviousIds = { ...input, id: previous.id,
+        secondSlot: input.secondSlot && previous.secondSlot ? { ...input.secondSlot, id: previous.secondSlot.id } : input.secondSlot };
+      if (JSON.stringify(previous) === JSON.stringify(withPreviousIds)) {
+        submit(previous);
+        return;
+      }
     }
     request.current = input;
     submit(input);
@@ -162,14 +195,27 @@ export function BookingWizard({ earliestDate, outreachCode }: {
 
   if (success) {
     const complete = success.invitationSent && success.confirmationSent && success.teamNotificationSent;
+    const multiple = success.courses.length === 2;
     return (
       <div className={courseCard + " space-y-4"}>
-        <h2 ref={heading} tabIndex={-1} className="text-2xl font-extrabold text-[#123947]">Ihr Termin ist gebucht</h2>
-        <p className="font-bold">{formatDateLongDe(date)} · {courseTimeLabel(time)}</p>
+        <h2 ref={heading} tabIndex={-1} className="text-2xl font-extrabold text-[#123947]">
+          {multiple ? "Ihre beiden Termine sind gebucht" : "Ihr Termin ist gebucht"}
+        </h2>
+        <ul className="space-y-2">
+          {success.courses.map((course, index) => (
+            <li key={course.url} className="rounded-xl bg-[#edf6f8] p-3">
+              <p className="font-bold">{formatDateLongDe(course.date)} · {courseTimeLabel(course.time)}</p>
+              <a className="block break-all font-bold text-[#0F4F68] underline" href={course.url}>
+                {multiple ? "Anmeldelink für Termin " + (index + 1) + " öffnen" : "Anmeldelink für Mitarbeitende öffnen"}
+              </a>
+            </li>
+          ))}
+        </ul>
         <p>{complete
-          ? "Die Buchungsbestätigung und die Einladung zum Weiterleiten wurden per E-Mail versendet."
-          : "Ihr Termin ist gespeichert. Der E-Mail-Versand ist noch offen. Sie können ihn hier erneut versuchen."}</p>
-        <a className="block break-all font-bold text-[#0F4F68] underline" href={success.url}>Anmeldelink für Mitarbeitende öffnen</a>
+          ? multiple
+            ? "Die gemeinsame Buchungsbestätigung und je eine Einladung pro Termin wurden per E-Mail versendet."
+            : "Die Buchungsbestätigung und die Einladung zum Weiterleiten wurden per E-Mail versendet."
+          : "Die Buchung ist gespeichert. Der E-Mail-Versand ist noch offen. Sie können ihn hier erneut versuchen."}</p>
         {message && <p role="alert" className="text-sm text-red-800">{message}</p>}
         {!complete && (
           <button className={courseButton} type="button" disabled={pending} onClick={() => request.current && submit(request.current)}>
@@ -192,7 +238,8 @@ export function BookingWizard({ earliestDate, outreachCode }: {
         ))}
       </ol>
       <h2 ref={heading} tabIndex={-1} className="mb-4 text-2xl font-extrabold text-[#123947]">
-        {["Wie soll der Kurs stattfinden?", "Wann soll der Kurs stattfinden?", "Prüfen Sie Ihren Termin"][step]}
+        {["Wie soll der Kurs stattfinden?", firstSlot ? "Wählen Sie den zweiten Termin" : "Wann soll der Kurs stattfinden?",
+          firstSlot ? "Prüfen Sie Ihre beiden Termine" : "Prüfen Sie Ihren Termin"][step]}
       </h2>
       {message && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{message}</p>}
 
@@ -219,6 +266,12 @@ export function BookingWizard({ earliestDate, outreachCode }: {
       {step === 1 && (
         <>
           <p className="mb-4 text-sm text-slate-700">Die Kurse finden montags bis freitags statt. Feiertage sind gesperrt. Alle Termine dauern zwei Stunden.</p>
+          {firstSlot && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf6f8] p-3">
+              <p className="text-sm"><strong>Termin 1</strong> · {formatDateLongDe(firstSlot.date)} · {courseTimeLabel(firstSlot.time)}</p>
+              <button type="button" className={courseSecondary} onClick={removeSecondSlot}>Zweiten Termin entfernen</button>
+            </div>
+          )}
           <div className="grid gap-5 sm:grid-cols-2">
             <CourseCalendar month={month}
               previous={<button type="button" className={courseSecondary + " px-3"} aria-label="Vorheriger Monat"
@@ -230,7 +283,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
                 return (
                   <button type="button" className={"min-h-11 w-full rounded-lg text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 disabled:text-slate-500 " +
                     (holiday ? "bg-amber-50" : day === date ? "bg-[#0F4F68] text-white" : "enabled:bg-[#edf6f8] enabled:text-[#0F4F68] enabled:hover:bg-[#dbedf1]")}
-                    disabled={Boolean(holiday) || !calendar?.ok || !calendar.times[day]?.length} title={holiday}
+                    disabled={Boolean(holiday) || !timesForDay(day).length} title={holiday}
                     aria-pressed={day === date} aria-label={formatDateLongDe(day) + (holiday ? ", " + holiday : "")}
                     onClick={() => { setDate(day); setTime(""); }}>
                     {Number(day.slice(-2))}
@@ -253,7 +306,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
                 <fieldset>
                   <legend className="mb-3 font-bold text-[#123947]">{formatDateLongDe(date)}</legend>
                   <div className="flex flex-wrap gap-2">
-                    {calendar.times[date]?.map((slot) => (
+                    {timesForDay(date).map((slot) => (
                       <label key={slot} className="flex min-h-11 items-center gap-2 rounded-lg border border-[#a8c6d1] bg-white px-2 text-sm font-bold text-[#0F4F68] has-[:checked]:border-[#0F4F68] has-[:checked]:bg-[#dbeef2]">
                         <input type="radio" name="slot" value={slot} checked={time === slot}
                           onChange={() => setTime(slot)} className="accent-[#0F4F68]" />{courseTimeLabel(slot)}
@@ -266,7 +319,10 @@ export function BookingWizard({ earliestDate, outreachCode }: {
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} onClick={() => goTo(0)}>Zurück</button>
-            <button type="button" className={courseButton} disabled={!calendar?.ok || !calendar.times[date]?.includes(time)}
+            {!firstSlot && timesForDay(date).includes(time) && (
+              <button type="button" className={courseSecondary} onClick={addSecondSlot}>Zweiten Termin hinzufügen</button>
+            )}
+            <button type="button" className={courseButton} disabled={!timesForDay(date).includes(time)}
               onClick={() => goTo(2)}>Weiter zur Übersicht</button>
           </div>
         </>
@@ -276,7 +332,12 @@ export function BookingWizard({ earliestDate, outreachCode }: {
         <form noValidate onSubmit={onSubmit} onChange={feedback.onChange} className="space-y-4" aria-busy={pending}>
           <dl className="grid gap-3 rounded-xl bg-[#edf6f8] p-4 sm:grid-cols-2">
             <div><dt className="text-sm text-slate-600">Kursformat</dt><dd className="font-extrabold">{COURSE_FORMAT_LABEL[format]}</dd></div>
-            <div><dt className="text-sm text-slate-600">Termin</dt><dd className="font-extrabold">{formatDateLongDe(date)} · {courseTimeLabel(time)}</dd></div>
+            {selectedSlots.map((slot, index) => (
+              <div key={index}>
+                <dt className="text-sm text-slate-600">{firstSlot ? "Termin " + (index + 1) : "Termin"}</dt>
+                <dd className="font-extrabold">{formatDateLongDe(slot.date)} · {courseTimeLabel(slot.time)}</dd>
+              </div>
+            ))}
           </dl>
           {format === "online" && <p className="text-sm text-slate-700">
             Die Meeting-Einladung mit dem Zugangslink wird drei Tage vor dem Kurs per E-Mail verschickt.
@@ -332,11 +393,11 @@ export function BookingWizard({ earliestDate, outreachCode }: {
           <CourseFormPrivacy />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} disabled={pending} onClick={() => goTo(1)}>Zurück</button>
-            <button type="submit" className={courseButton} disabled={pending}>{pending ? "Wird gebucht …" : "Termin buchen"}</button>
+            <button type="submit" className={courseButton} disabled={pending}>{pending ? "Wird gebucht …" : firstSlot ? "Beide Termine buchen" : "Termin buchen"}</button>
           </div>
         </form>
       )}
-      {roomOffer && <CourseRoomRentalDialog onConfirm={confirmRoomChoice} onDismiss={() => setRoomOffer(undefined)} />}
+      {roomOffer && <CourseRoomRentalDialog bothDates={Boolean(roomOffer.secondSlot)} onConfirm={confirmRoomChoice} onDismiss={() => setRoomOffer(undefined)} />}
     </div>
   );
 }
