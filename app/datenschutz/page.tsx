@@ -160,24 +160,6 @@ export default function DatenschutzPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-xl font-bold text-[#0F4F68]">4a. Kontaktaufnahme per WhatsApp</h2>
-            <p>
-              Wenn Sie uns per WhatsApp kontaktieren, nutzen wir den Messenger-Dienst zur Kommunikation. Anbieter ist die
-              WhatsApp Ireland Limited, 4 Grand Canal Square, Grand Canal Harbour, Dublin 2, Irland
-              (ein Tochterunternehmen der Meta Platforms Inc., USA).
-            </p>
-            <p>
-              Bei der Nutzung von WhatsApp werden Ihre Telefonnummer sowie ggf. Ihr Name und Metadaten der Kommunikation an
-              Server von Meta (teilweise auch in die USA) übertragen. Wir nutzen WhatsApp ausschließlich zur Beantwortung
-              Ihrer konkreten Anfragen (Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO für vorvertragliche Maßnahmen oder Art.
-              6 Abs. 1 lit. f DSGVO bei allgemeinen Anfragen). Bitte beachten Sie, dass WhatsApp auf das Adressbuch unseres
-              Mobilgeräts zugreifen kann. Wir bitten Sie, uns über diesen Kanal keine sensiblen Gesundheits- oder
-              Pflegedaten (besondere Kategorien personenbezogener Daten gem. Art. 9 DSGVO) zu übermitteln. Weitere
-              Informationen zur Datenverarbeitung finden Sie in der Datenschutzerklärung von WhatsApp.
-            </p>
-          </section>
-
-          <section className="space-y-2">
             <h2 className="text-xl font-bold text-[#0F4F68]">5. Pflegebox-Konfigurator</h2>
             <p>
               Beim Abschluss des Pflegebox-Konfigurators werden Ihr Vor- und Nachname, gegebenenfalls ein freiwillig
@@ -635,7 +617,7 @@ export default function DatenschutzPage() {
           <section className="space-y-2">
             <h2 className="text-xl font-bold text-[#0F4F68]">23. Stand und Aktualisierung</h2>
             <p>
-              Diese Datenschutzerklärung hat den Stand: <strong className="text-neutral-900">5. Mai 2026</strong>.
+              Diese Datenschutzerklärung hat den Stand: <strong className="text-neutral-900">1. Dezember 2026</strong>.
             </p>
             <p>
               Wir behalten uns vor, diese Datenschutzerklärung anzupassen, wenn sich die Rechtslage, unsere Website, die

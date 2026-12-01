@@ -24,7 +24,7 @@ const BEWERTUNGEN: Bewertung[] = [
   {
     name: "M. Fink (Monika)",
     meta: "Local Guide · 16 Rezensionen · vor 4 Monaten",
-    text: "Auch wir haben sehr positive Erfahrungen mit der Alltagshilfe-Süd zu berichten. Die Erreichbarkeit ist telefonisch, per WhatsApp und per E-Mail wirklich sehr gut und Antwort erfolgt innerhalb kurzer Zeit. Die Termine werden eng mit den Betroffenen abgestimmt und auf die Bedürfnisse angepasst. Auch die Arbeiten selbst werden zuverlässig ausgeführt. Auf Wünsche oder Änderungen wird intensiv eingegangen und Lösungen erarbeitet und die Mitarbeiter sind engagiert. Auch die Geschäftsführung Hr. Sonntag kümmert sich im Bedarfsfall um eine schnelle Lösung. Soweit wir das beurteilen können, funktioniert das digitale Verwaltungs- und Kommunikationswesen auch sehr gut. Vielen Dank.",
+    text: "Auch wir haben sehr positive Erfahrungen mit der Alltagshilfe-Süd zu berichten. […] Die Termine werden eng mit den Betroffenen abgestimmt und auf die Bedürfnisse angepasst. Auch die Arbeiten selbst werden zuverlässig ausgeführt. Auf Wünsche oder Änderungen wird intensiv eingegangen und Lösungen erarbeitet und die Mitarbeiter sind engagiert. Auch die Geschäftsführung Hr. Sonntag kümmert sich im Bedarfsfall um eine schnelle Lösung. Soweit wir das beurteilen können, funktioniert das digitale Verwaltungs- und Kommunikationswesen auch sehr gut. Vielen Dank.",
   },
   {
     name: "Günter Bautz",
