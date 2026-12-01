@@ -3,8 +3,11 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { inviteCourseEmployer } from "@/lib/actions/orientierungskurs";
 import { courseInvitationSchema } from "@/lib/validations/orientierungskurs";
+import { CourseDialog } from "./CourseDialog";
 import { courseFieldErrors, useCourseFormFeedback } from "./form-feedback";
-import { CourseField, CourseFieldError, courseButton, courseCard, courseField } from "./ui";
+import { CourseField, CourseFieldError, courseButton, courseCard, courseField, courseSecondary } from "./ui";
+
+type Invitation = Parameters<typeof inviteCourseEmployer>[0];
 
 export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] }) {
   const [email, setEmail] = useState("");
@@ -12,8 +15,9 @@ export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] 
   const [lastName, setLastName] = useState("");
   const [nameUnknown, setNameUnknown] = useState(false);
   const [result, setResult] = useState<Awaited<ReturnType<typeof inviteCourseEmployer>>>();
+  const [resendDraft, setResendDraft] = useState<Invitation>();
   const [pending, startTransition] = useTransition();
-  const request = useRef<Parameters<typeof inviteCourseEmployer>[0] | null>(null);
+  const request = useRef<Invitation | null>(null);
   const [recentlySent, setRecentlySent] = useState<string[]>([]);
   const resendNoticeId = useId();
   const feedback = useCourseFormFeedback();
@@ -21,24 +25,25 @@ export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] 
   const resend = Boolean(address && (sentAddresses.includes(address) || recentlySent.includes(address)));
   const salutationFeedback = feedback.field("salutation");
 
-  function submit(form: HTMLFormElement, confirmedResend: boolean) {
+  function prepareInvitation(form: HTMLFormElement, resendRequested: boolean) {
     if (pending) return;
     setResult(undefined);
     const recipient = nameUnknown
       ? { kind: "unknown" as const }
       : { kind: "named" as const, salutation, lastName: lastName.trim() };
-    const parsed = courseInvitationSchema.safeParse({ email: address, recipient, id: crypto.randomUUID(), resend: confirmedResend });
+    const parsed = courseInvitationSchema.safeParse({ email: address, recipient, id: crypto.randomUUID(), resend: resendRequested });
     const errors = parsed.success ? {} : courseFieldErrors(parsed.error.issues, {
       "recipient.salutation": "salutation", "recipient.lastName": "lastName",
     });
     if (!feedback.check(form, errors) || !parsed.success) return;
     const previous = request.current;
-    const input = previous && Boolean(previous.resend) === confirmedResend && previous.email === address &&
+    const input = previous && Boolean(previous.resend) === resendRequested && previous.email === address &&
       JSON.stringify(previous.recipient) === JSON.stringify(parsed.data.recipient) ? previous : parsed.data;
-    send(input);
+    if (resendRequested) setResendDraft(input);
+    else send(input);
   }
 
-  function send(input: Parameters<typeof inviteCourseEmployer>[0]) {
+  function send(input: Invitation) {
     request.current = input;
     setResult(undefined);
     startTransition(async () => {
@@ -67,7 +72,7 @@ export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] 
       <p className="mt-1 text-sm text-slate-600">Die E-Mail enthält den Kursflyer und Links zur Kursbuchung und zum Infogespräch.</p>
       <form noValidate onSubmit={(event) => {
         event.preventDefault();
-        if (!resend) submit(event.currentTarget, false);
+        if (!resend) prepareInvitation(event.currentTarget, false);
       }} onChange={(event) => { feedback.onChange(event); setResult(undefined); }}
         className="mt-4 space-y-3" aria-busy={pending}>
         <CourseField label="E-Mail-Adresse des Unternehmens" name="email" type="email" required maxLength={254}
@@ -109,7 +114,7 @@ export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] 
             <button type="button" className={courseButton} disabled={pending} aria-describedby={resendNoticeId}
               onClick={(event) => {
                 const form = event.currentTarget.form;
-                if (form) submit(form, true);
+                if (form) prepareInvitation(form, true);
               }}>
               {pending ? "Wird versendet …" : "Erneut senden"}
             </button>
@@ -121,6 +126,19 @@ export function InviteEmployerForm({ sentAddresses }: { sentAddresses: string[] 
         )}
       </form>
       {result && !result.canResend && <p role={result.ok ? "status" : "alert"} className={"mt-3 break-words text-sm font-bold " + (result.ok ? "text-emerald-800" : "text-red-800")}>{result.message}</p>}
+      {resendDraft && (
+        <CourseDialog title="Einladung erneut senden?"
+          description={<>An <strong className="break-all">{resendDraft.email}</strong> wurde bereits eine Einladung versendet.</>}
+          onDismiss={() => setResendDraft(undefined)}>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" className={courseSecondary} onClick={() => setResendDraft(undefined)}>Abbrechen</button>
+            <button type="button" className={courseButton} onClick={() => {
+              setResendDraft(undefined);
+              send(resendDraft);
+            }}>Ja, erneut senden</button>
+          </div>
+        </CourseDialog>
+      )}
     </section>
   );
 }

@@ -69,13 +69,13 @@ export function renderCourseNotification(options: {
   message: string;
   rows: EmailDetailRow[];
   afterRows?: string;
-  link?: MailLink;
+  links?: MailLink[];
   cancellationLink?: MailLink;
   calendarLinks?: MailLink[];
   qrCodeCid?: string;
   signatureHasLogo: boolean;
 }): string {
-  const { subject, headline, message, rows, afterRows, link, cancellationLink, calendarLinks, qrCodeCid } = options;
+  const { subject, headline, message, rows, afterRows, links = [], cancellationLink, calendarLinks, qrCodeCid } = options;
   const details = rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed; margin:0 0 20px;">
         ${rows.map(({ label, value }) => `<tr>
@@ -88,12 +88,12 @@ export function renderCourseNotification(options: {
         </tr>`).join("")}
       </table>`
     : "";
-  const links = link
-    ? `<p style="margin:0 0 8px;">${renderCourseButton(link)}</p>
+  const renderedLinks = links.map((link) =>
+    `<p style="margin:0 0 8px;">${renderCourseButton(link)}</p>
        <p style="margin:0 0 18px; font-size:13px; color:#546871;">
          Direktlink<br><a href="${escapeEmailHrefAttr(link.href)}" style="color:#0f4f68; word-break:break-all;">${escapeHtml(link.href)}</a>
-       </p>`
-    : "";
+       </p>`,
+  ).join("");
   const qrCode = qrCodeCid
     ? `<img src="cid:${escapeHtml(qrCodeCid)}" width="140" height="140" alt="QR-Code zur Kursanmeldung" style="display:block; margin:0 0 16px; border:0;">`
     : "";
@@ -111,7 +111,7 @@ export function renderCourseNotification(options: {
     ${renderCourseParagraphs(message)}
     ${details}
     ${afterRows ? renderCourseParagraphs(afterRows) : ""}
-    ${links}
+    ${renderedLinks}
     ${cancellationLink ? `<p style="margin:0 0 18px;">${renderCourseButton(cancellationLink)}</p>` : ""}
     ${qrCode}
     ${calendar}

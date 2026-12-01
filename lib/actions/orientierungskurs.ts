@@ -111,17 +111,16 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
     return { ok: true, url, courses, confirmationSent: false, teamNotificationSent: false, invitationSent: false };
   }
   const additional = result.second ? { booking: result.second.booking, estimate: secondEstimate } : undefined;
-  const [confirmationSent, ...teamNotifications] = await Promise.all([
+  const [confirmationSent, teamNotificationSent] = await Promise.all([
     sendCourseMailOnce(client, (additional ? "booking-group:" : "booking:") + course.id,
       () => sendBookingConfirmation(client, course, estimate, additional)),
-    notifyCourseTeamOfBooking(client, course, origin, estimate),
-    ...(additional ? [notifyCourseTeamOfBooking(client, additional.booking, origin, additional.estimate)] : []),
+    notifyCourseTeamOfBooking(client, course, origin, estimate, additional),
   ]);
   const invitationSent = confirmationSent && (await Promise.all(bookings.map(({ booking }, index) =>
     sendCourseMailOnce(client, "share:" + booking.id,
       () => sendShareableInvitation(client, booking, courses[index].url, Boolean(additional))),
   ))).every(Boolean);
-  return { ok: true, url, courses, confirmationSent, invitationSent, teamNotificationSent: teamNotifications.every(Boolean) };
+  return { ok: true, url, courses, confirmationSent, invitationSent, teamNotificationSent };
 }
 
 export async function registerCourseParticipant(input: CourseParticipantInput): Promise<ParticipantResult> {

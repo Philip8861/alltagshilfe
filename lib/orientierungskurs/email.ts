@@ -52,6 +52,7 @@ type CourseMail = {
   afterRows?: string;
   rows?: EmailDetailRow[];
   link?: MailLink;
+  additionalLinks?: MailLink[];
   cancellationLink?: MailLink;
   calendarLinks?: MailLink[];
   qrCodeCid?: string;
@@ -59,12 +60,13 @@ type CourseMail = {
 };
 
 async function sendCourseMail(client: SupabaseClient, {
-  to, subject, headline, message, afterRows, rows = [], link, cancellationLink, calendarLinks = [], qrCodeCid, attachments,
+  to, subject, headline, message, afterRows, rows = [], link, additionalLinks = [], cancellationLink, calendarLinks = [], qrCodeCid, attachments,
 }: CourseMail) {
   const logo = await loadCourseSignatureLogo(client);
+  const links = link ? [link, ...additionalLinks] : additionalLinks;
   const text = [
     message, ...rows.map(({ label, value }) => label + ": " + value), afterRows,
-    link ? link.label + ": " + link.href : "",
+    ...links.map(({ label, href }) => label + ": " + href),
     cancellationLink ? cancellationLink.label + ": " + cancellationLink.href : "",
     calendarLinks.length ? ["Zum Kalender hinzufügen", ...calendarLinks.map(({ label, href }) => label + ": " + href)].join("\n") : "",
     COURSE_SIGNATURE_TEXT,
@@ -72,7 +74,7 @@ async function sendCourseMail(client: SupabaseClient, {
   const result = await sendTransactionalMail({
     to, from: COURSE_MAIL_FROM, subject, text, attachments: logo ? [...(attachments ?? []), logo] : attachments,
     html: renderCourseNotification({
-      subject, headline, message, rows, afterRows, link, cancellationLink, calendarLinks, qrCodeCid,
+      subject, headline, message, rows, afterRows, links, cancellationLink, calendarLinks, qrCodeCid,
       signatureHasLogo: Boolean(logo),
     }),
   });
@@ -120,22 +122,54 @@ function companyRows(course: Booking): EmailDetailRow[] {
   ];
 }
 
-export async function notifyCourseTeamOfBooking(client: SupabaseClient, course: Booking, origin: string, estimate?: RoomRentalEstimate) {
+type AdditionalBooking = { booking: Booking; estimate?: RoomRentalEstimate };
+
+function bookingSummary(course: Booking, estimate?: RoomRentalEstimate, second?: AdditionalBooking) {
+  const rows = courseRows(course);
+  const calendarLinks = courseCalendarLinks(course);
+  const estimates = [estimate, second?.estimate].filter((value) => value !== undefined);
+  if (!second) return { rows, calendarLinks, estimates };
+  const [firstDate, format] = rows;
+  const [secondDate] = courseRows(second.booking);
+  return {
+    rows: [{ ...firstDate, label: "Termin 1" }, { ...secondDate, label: "Termin 2" }, format],
+    calendarLinks: [
+      ...calendarLinks.map(({ label, href }) => ({ label: "Termin 1 · " + label, href })),
+      ...courseCalendarLinks(second.booking).map(({ label, href }) => ({ label: "Termin 2 · " + label, href })),
+    ],
+    estimates,
+  };
+}
+
+function courseDashboardLink(course: Booking, origin: string, label: string): MailLink {
+  return {
+    href: new URL("/partner/pflegekurse?bereich=kurse&month=" + course.slot_date.slice(0, 7) +
+      "&day=" + course.slot_date + "#kurs-" + course.registration_code, origin).href,
+    label,
+  };
+}
+
+export async function notifyCourseTeamOfBooking(
+  client: SupabaseClient, course: Booking, origin: string, estimate?: RoomRentalEstimate, second?: AdditionalBooking,
+) {
+  const { rows, calendarLinks, estimates } = bookingSummary(course, estimate, second);
+  const key = (second ? "book-team-group:" : "book-team:") + course.id + ":";
+  const subject = second ? "Neue Buchung für zwei Termine" : course.split_from ? "Folgetermin gebucht" : "Neue Buchung";
   const results = await Promise.all(COURSE_TEAM.map(({ email }) =>
-    sendCourseMailOnce(client, "book-team:" + course.id + ":" + email, () => sendCourseMail(client, {
+    sendCourseMailOnce(client, key + email, () => sendCourseMail(client, {
       to: email,
-      subject: (course.split_from ? "Folgetermin gebucht" : "Neue Buchung") + " · " + COURSE_TITLE + " · " + course.company,
-      headline: course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
-      message: "Die Buchung ist in der Pflegekursverwaltung erfasst.",
-      rows: [...courseRows(course), ...venueRows(course), ...companyRows(course),
-        ...(estimate ? [{ label: "Raummiete laut Kostenvoranschlag", value: estimate.priceLabel }] : [])],
-      calendarLinks: courseCalendarLinks(course),
-      attachments: estimate ? [estimate.attachment] : undefined,
-      link: {
-        href: new URL("/partner/pflegekurse?bereich=kurse&month=" + course.slot_date.slice(0, 7) +
-          "&day=" + course.slot_date + "#kurs-" + course.registration_code, origin).href,
-        label: "Buchung öffnen",
-      },
+      subject: subject + " · " + COURSE_TITLE + " · " + course.company,
+      headline: second ? "Zwei Orientierungskurse gebucht" : course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
+      message: second ? "Beide Termine sind in der Pflegekursverwaltung erfasst." : "Die Buchung ist in der Pflegekursverwaltung erfasst.",
+      rows: [...rows, ...venueRows(course), ...companyRows(course),
+        ...estimates.map(({ priceLabel }, index) => ({
+          label: second ? "Raummiete für Termin " + (index + 1) : "Raummiete laut Kostenvoranschlag",
+          value: priceLabel,
+        }))],
+      calendarLinks,
+      attachments: estimates.map(({ attachment }) => attachment),
+      link: courseDashboardLink(course, origin, second ? "Termin 1 öffnen" : "Buchung öffnen"),
+      additionalLinks: second ? [courseDashboardLink(second.booking, origin, "Termin 2 öffnen")] : [],
     })),
   ));
   return results.every(Boolean);
@@ -190,19 +224,10 @@ function formalGreeting(salutation?: "frau" | "herr" | null, lastName?: string |
 
 export function sendBookingConfirmation(
   client: SupabaseClient, course: Booking, estimate?: RoomRentalEstimate,
-  second?: { booking: Booking; estimate?: RoomRentalEstimate },
+  second?: AdditionalBooking,
 ) {
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
-  const rows = courseRows(course);
-  const calendarLinks = courseCalendarLinks(course);
-  const estimates = [estimate, second?.estimate].filter((value) => value !== undefined);
-  if (second) {
-    rows[0].label = "Termin 1";
-    rows.splice(1, 0, { label: "Termin 2", value: courseRows(second.booking)[0].value });
-    const firstLinks = calendarLinks.map(({ label, href }) => ({ label: "Termin 1 · " + label, href }));
-    const secondLinks = courseCalendarLinks(second.booking).map(({ label, href }) => ({ label: "Termin 2 · " + label, href }));
-    calendarLinks.splice(0, calendarLinks.length, ...firstLinks, ...secondLinks);
-  }
+  const { rows, calendarLinks, estimates } = bookingSummary(course, estimate, second);
   return sendCourseMail(client, {
     to: course.contact_email,
     subject: (second ? "Buchungsbestätigung für zwei Termine" : "Buchungsbestätigung") + " · " + COURSE_TITLE,

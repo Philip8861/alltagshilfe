@@ -11,6 +11,7 @@ import {
   adjacentMonth, CourseCalendar, CourseField, CourseFieldError, CourseFormPrivacy, CourseHoneypot,
   courseButton, courseCard, courseSecondary,
 } from "./ui";
+import { CourseDialog } from "./CourseDialog";
 import { CourseRoomRentalDialog } from "./CourseRoomRentalDialog";
 
 const steps = ["Kursformat", "Tag und Zeit", "Übersicht und Buchung"];
@@ -53,6 +54,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [firstSlot, setFirstSlot] = useState<{ date: string; time: string }>();
+  const [offerSecondSlot, setOfferSecondSlot] = useState(false);
   const [calendar, setCalendar] = useState<Awaited<ReturnType<typeof getCourseAvailability>>>();
   const [revision, setRevision] = useState(0);
   const [contact, setContact] = useState(defaultContact);
@@ -82,7 +84,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
       heading.current?.focus();
       focusNext.current = false;
     }
-  }, [step, success]);
+  }, [step, firstSlot, success]);
 
   useEffect(() => {
     if (step !== 1) return;
@@ -108,10 +110,11 @@ export function BookingWizard({ earliestDate, outreachCode }: {
   }
 
   function addSecondSlot() {
+    setOfferSecondSlot(false);
+    focusNext.current = true;
     setFirstSlot({ date, time });
     setDate("");
     setTime("");
-    heading.current?.focus();
   }
 
   function removeSecondSlot() {
@@ -123,6 +126,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
     }
     setDate(firstSlot.date);
     setTime(firstSlot.time);
+    focusNext.current = true;
     setFirstSlot(undefined);
   }
 
@@ -319,29 +323,33 @@ export function BookingWizard({ earliestDate, outreachCode }: {
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} onClick={() => goTo(0)}>Zurück</button>
-            {!firstSlot && timesForDay(date).includes(time) && (
-              <button type="button" className={courseSecondary} onClick={addSecondSlot}>Zweiten Termin hinzufügen</button>
-            )}
             <button type="button" className={courseButton} disabled={!timesForDay(date).includes(time)}
-              onClick={() => goTo(2)}>Weiter zur Übersicht</button>
+              onClick={() => firstSlot ? goTo(2) : setOfferSecondSlot(true)}>
+              {firstSlot ? "Weiter zur Übersicht" : "Weiter"}
+            </button>
           </div>
         </>
       )}
 
       {step === 2 && format && (
         <form noValidate onSubmit={onSubmit} onChange={feedback.onChange} className="space-y-4" aria-busy={pending}>
-          <dl className="grid gap-3 rounded-xl bg-[#edf6f8] p-4 sm:grid-cols-2">
-            <div><dt className="text-sm text-slate-600">Kursformat</dt><dd className="font-extrabold">{COURSE_FORMAT_LABEL[format]}</dd></div>
-            {selectedSlots.map((slot, index) => (
-              <div key={index}>
-                <dt className="text-sm text-slate-600">{firstSlot ? "Termin " + (index + 1) : "Termin"}</dt>
-                <dd className="font-extrabold">{formatDateLongDe(slot.date)} · {courseTimeLabel(slot.time)}</dd>
-              </div>
-            ))}
-          </dl>
-          {format === "online" && <p className="text-sm text-slate-700">
-            Die Meeting-Einladung mit dem Zugangslink wird drei Tage vor dem Kurs per E-Mail verschickt.
-          </p>}
+          <section aria-label="Ihre Kursauswahl" className="space-y-3 rounded-xl border border-[#b8d7e1] bg-[#edf6f8] p-4 sm:p-5">
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-[#123947]">
+              Kursformat <strong>{COURSE_FORMAT_LABEL[format]}</strong>
+            </p>
+            <dl className={firstSlot ? "grid gap-3 sm:grid-cols-2" : ""}>
+              {selectedSlots.map((slot, index) => (
+                <div key={slot.date + slot.time} className="rounded-lg border border-[#cfe2e7] border-l-4 border-l-[#0F4F68] bg-white p-3 sm:p-4">
+                  <dt className="text-sm font-bold text-[#0F4F68]">{firstSlot ? "Termin " + (index + 1) : "Termin"}</dt>
+                  <dd className="mt-1 text-base font-extrabold text-[#123947]">{formatDateLongDe(slot.date)}</dd>
+                  <dd className="mt-0.5 text-lg font-extrabold text-[#123947]">{courseTimeLabel(slot.time)}</dd>
+                </div>
+              ))}
+            </dl>
+            {format === "online" && <p className="text-sm text-slate-700">
+              Die Meeting-Einladung mit dem Zugangslink wird drei Tage vor dem jeweiligen Kurs per E-Mail verschickt.
+            </p>}
+          </section>
           <fieldset disabled={pending} className="space-y-4">
             <legend className="font-extrabold text-[#123947]">Ihre Angaben</legend>
             <fieldset>
@@ -396,6 +404,17 @@ export function BookingWizard({ earliestDate, outreachCode }: {
             <button type="submit" className={courseButton} disabled={pending}>{pending ? "Wird gebucht …" : firstSlot ? "Beide Termine buchen" : "Termin buchen"}</button>
           </div>
         </form>
+      )}
+      {offerSecondSlot && (
+        <CourseDialog title="Möchten Sie einen zweiten Kurstermin buchen?"
+          description="Sie können für Ihre Belegschaft bis zu zwei Termine in einer Buchung auswählen."
+          onDismiss={() => setOfferSecondSlot(false)}>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" className={courseSecondary}
+              onClick={() => { setOfferSecondSlot(false); goTo(2); }}>Nein, nächster Schritt</button>
+            <button type="button" className={courseButton} onClick={addSecondSlot}>Ja, Termine anzeigen</button>
+          </div>
+        </CourseDialog>
       )}
       {roomOffer && <CourseRoomRentalDialog bothDates={Boolean(roomOffer.secondSlot)} onConfirm={confirmRoomChoice} onDismiss={() => setRoomOffer(undefined)} />}
     </div>
