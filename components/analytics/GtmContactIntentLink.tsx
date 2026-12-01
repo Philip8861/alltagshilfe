@@ -6,7 +6,6 @@ import {
   trackContactNavClick,
   trackEmailClick,
   trackPhoneClick,
-  trackWhatsappClick,
 } from "@/lib/analytics/gtm-data-layer";
 
 type AnchorOmit = Omit<ComponentPropsWithoutRef<"a">, "onClick">;
@@ -58,32 +57,6 @@ export function GtmMailtoLink({
       {...rest}
       onClick={(e) => {
         trackEmailClick({
-          source_component: sourceComponent,
-          contact_path: contactPath,
-          plz,
-          service,
-        });
-        onClick?.(e);
-      }}
-    />
-  );
-}
-
-export type GtmWhatsappLinkProps = GtmPhoneLinkProps;
-
-export function GtmWhatsappLink({
-  sourceComponent,
-  contactPath,
-  plz,
-  service,
-  onClick,
-  ...rest
-}: GtmWhatsappLinkProps) {
-  return (
-    <a
-      {...rest}
-      onClick={(e) => {
-        trackWhatsappClick({
           source_component: sourceComponent,
           contact_path: contactPath,
           plz,

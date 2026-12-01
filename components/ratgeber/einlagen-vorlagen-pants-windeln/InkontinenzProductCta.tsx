@@ -69,7 +69,7 @@ export function InkontinenzProductEndCta() {
           />
         </div>
         <p className={`${INKO_ARTICLE_CTA_BODY_CLASS} mt-5 text-[0.9375rem] sm:text-base`}>
-          Rückruf innerhalb von 24 Stunden – oder direkt anrufen &amp; per WhatsApp.
+          Rückruf innerhalb von 24 Stunden oder direkt anrufen.
         </p>
       </InkoArticleCtaContentPane>
     </section>

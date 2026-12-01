@@ -1,12 +1,10 @@
 import type { HilfefinderServiceKey } from "@/config/hilfefinder-services";
-import { ZENTRALE_WHATSAPP_WA_ME_URL } from "@/config/standorte";
 
 /** Zentrale Texte & Links – hier anpassen, wenn sich Werbetexte ändern sollen. */
 export const INKO_REZEPT_CTA_PHONE_DISPLAY = "08334 / 9893330";
 export const INKO_REZEPT_CTA_PHONE_HREF = "tel:+4983349893330";
 export const INKO_REZEPT_CTA_EMAIL = "info@alltagshilfe-sued.de";
 export const INKO_REZEPT_CTA_EMAIL_HREF = `mailto:${INKO_REZEPT_CTA_EMAIL}`;
-export const INKO_REZEPT_CTA_WHATSAPP_HREF = ZENTRALE_WHATSAPP_WA_ME_URL;
 
 export const INKO_REZEPT_KONTAKT_HREF =
   "/kontakt?thema=inkontinenzversorgung&utm_source=ratgeber&utm_medium=cta&utm_campaign=inko_rezept";

@@ -13,7 +13,7 @@ In der Regel **nicht** direkt aufrufen. Stattdessen die **Helper** in `lib/analy
 | `event` | immer `contact_intent` |
 | `contact_type` | Art des Kontakts (siehe erlaubte Werte) |
 | `contact_path` | logischer Pfad / Kontext (kein PII) |
-| `source_component` | stabile ID der UI-Quelle (z. B. `kontakt_page_whatsapp`) |
+| `source_component` | stabile ID der UI-Quelle (z. B. `kontakt_page_zentraltel`) |
 | `status` | `click` \| `started` \| `step_completed` \| `success` |
 | `page_path` | aktueller Pfad (automatisch) |
 | `page_location` | aktuelle URL (automatisch) |
@@ -28,7 +28,6 @@ Optional (ohne PII):
 
 - `phone` — `tel:`-Klick
 - `email` — `mailto:`-Klick (keine Adresse ins Data Layer)
-- `whatsapp` — WhatsApp-/wa.me-Link
 - `form` — Kontaktformular (Start / Erfolg)
 - `hilfefinder` — mehrstufiger Hilfe-Finder (Startseite, Ratgeber-Dialog, …)
 - `standort_finder` — PLZ-Standort-Popup
@@ -38,7 +37,7 @@ Optional (ohne PII):
 
 Freier String ohne persönliche Daten, z. B.:
 
-- `tel`, `mailto`, `whatsapp`
+- `tel`, `mailto`
 - `website_contact` — generisches Website-Kontaktformular
 - Semantische Keys für **Navigation zu /kontakt**, z. B. `site_header_desktop_kontakt_nav`, `haushaltshilfe_landing_hero_kontakt_nav` (über `GtmKontaktNavLink` / `trackContactNavClick`; **nicht** die vollständige Ziel-URL)
 - `hilfefinder_home`, `hilfefinder_home/step/3`, `hilfefinder_home/complete`
@@ -49,7 +48,7 @@ Freier String ohne persönliche Daten, z. B.:
 
 | Wert | Bedeutung |
 |------|-----------|
-| `click` | sofortiger Klick (Telefon, Mail, WhatsApp, Link zu /kontakt) |
+| `click` | sofortiger Klick (Telefon, Mail, Link zu /kontakt) |
 | `started` | Finder/Flow gestartet oder Formular erstmals bedient |
 | `step_completed` | Finder-Schritt abgeschlossen |
 | `success` | **Konversion**: Formular erfolgreich (z. B. Danke-Seite), Finder komplett abgeschickt |
@@ -81,7 +80,7 @@ Niemals senden: Namen, E-Mail-Inhalte, Telefonnummern, Nachrichtentexte, Freitex
 
 ## Entwickler: neue Formulare / Finder
 
-1. **Klick-Kanäle:** `GtmPhoneLink`, `GtmMailtoLink`, `GtmWhatsappLink` oder `trackPhoneClick` / … in `components/analytics/GtmContactIntentLink.tsx` bzw. `gtm-data-layer.ts`.
+1. **Klick-Kanäle:** `GtmPhoneLink`, `GtmMailtoLink` oder `trackPhoneClick` / … in `components/analytics/GtmContactIntentLink.tsx` bzw. `gtm-data-layer.ts`.
 2. **Link zur Kontaktseite:** `GtmKontaktNavLink` mit eindeutigem `sourceComponent`, semantischem `contactPath` (kein vollständiges `href` als `contact_path`), optional `service` / `plz`.
 3. **Formular „gestartet“:** einmalig z. B. bei erstem `change` `trackFormStarted({ source_component: "…", contact_path: "<pathname oder slug>" })`.
 4. **Formular „Erfolg“:** nur nach serverseitigem Erfolg bzw. auf der Danke-Route `trackFormSuccess(…)`.

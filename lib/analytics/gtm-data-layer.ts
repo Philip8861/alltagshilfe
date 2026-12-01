@@ -14,7 +14,6 @@ export const GTM_SESSION_CONTACT_TOPIC_KEY = "ahs_gtm_contact_topic";
 export type ContactIntentType =
   | "phone"
   | "email"
-  | "whatsapp"
   | "form"
   | "hilfefinder"
   | "standort_finder"
@@ -108,22 +107,6 @@ export function trackEmailClick(args: {
   trackContactIntent({
     contact_type: "email",
     contact_path: args.contact_path ?? "mailto",
-    source_component: args.source_component,
-    status: "click",
-    plz: sanitizeTrackingPlz(args.plz),
-    service: args.service,
-  });
-}
-
-export function trackWhatsappClick(args: {
-  source_component: string;
-  contact_path?: string;
-  plz?: string;
-  service?: string;
-}): void {
-  trackContactIntent({
-    contact_type: "whatsapp",
-    contact_path: args.contact_path ?? "whatsapp",
     source_component: args.source_component,
     status: "click",
     plz: sanitizeTrackingPlz(args.plz),

@@ -4,13 +4,12 @@ import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef } from "react";
 import Image from "next/image";
 
-import { GtmKontaktNavLink, GtmPhoneLink, GtmWhatsappLink } from "@/components/analytics/GtmContactIntentLink";
+import { GtmKontaktNavLink, GtmPhoneLink } from "@/components/analytics/GtmContactIntentLink";
 import { useInkoBeratungChoice } from "@/components/ratgeber/inkontinenzmaterial-auf-rezept/cta/InkoBeratungChoicePopup";
 import {
   INKO_REZEPT_ARTICLE_CTA_BG,
   INKO_REZEPT_CTA_PHONE_DISPLAY,
   INKO_REZEPT_CTA_PHONE_HREF,
-  INKO_REZEPT_CTA_WHATSAPP_HREF,
   INKO_REZEPT_KONTAKT_HREF,
 } from "@/lib/ratgeber/inko-rezept-cta-config";
 import { markInkoCtaClickedThisSession } from "@/lib/ratgeber/inko-rezept-cta-storage";
@@ -243,39 +242,6 @@ export function InkoPhoneLink({
     >
       {children ?? INKO_REZEPT_CTA_PHONE_DISPLAY}
     </GtmPhoneLink>
-  );
-}
-
-export function InkoWhatsappLink({
-  dataCta,
-  clickEvent,
-  sourceComponent,
-  className,
-}: {
-  dataCta: string;
-  clickEvent: InkoRezeptCtaEventName;
-  sourceComponent: string;
-  className?: string;
-}) {
-  return (
-    <GtmWhatsappLink
-      href={INKO_REZEPT_CTA_WHATSAPP_HREF}
-      data-cta={dataCta}
-      sourceComponent={sourceComponent}
-      service="inkontinenzversorgung"
-      target="_blank"
-      rel="noopener noreferrer"
-      className={cn(
-        "text-sm font-medium text-[#0F4F68] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4F68] focus-visible:ring-offset-2",
-        className,
-      )}
-      onClick={() => {
-        markInkoCtaClickedThisSession();
-        trackInkoRezeptCtaEvent(clickEvent, dataCta);
-      }}
-    >
-      Per WhatsApp schreiben
-    </GtmWhatsappLink>
   );
 }
 

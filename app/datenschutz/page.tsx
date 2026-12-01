@@ -162,9 +162,9 @@ export default function DatenschutzPage() {
           <section className="space-y-2">
             <h2 className="text-xl font-bold text-[#0F4F68]">4a. Kontaktaufnahme per WhatsApp</h2>
             <p>
-              Wenn Sie uns über den auf unserer Website angebotenen WhatsApp-Button oder QR-Code kontaktieren, nutzen wir
-              den Messenger-Dienst WhatsApp zur schnellen Kommunikation. Anbieter ist die WhatsApp Ireland Limited, 4 Grand
-              Canal Square, Grand Canal Harbour, Dublin 2, Irland (ein Tochterunternehmen der Meta Platforms Inc., USA).
+              Wenn Sie uns per WhatsApp kontaktieren, nutzen wir den Messenger-Dienst zur Kommunikation. Anbieter ist die
+              WhatsApp Ireland Limited, 4 Grand Canal Square, Grand Canal Harbour, Dublin 2, Irland
+              (ein Tochterunternehmen der Meta Platforms Inc., USA).
             </p>
             <p>
               Bei der Nutzung von WhatsApp werden Ihre Telefonnummer sowie ggf. Ihr Name und Metadaten der Kommunikation an

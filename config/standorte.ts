@@ -442,27 +442,6 @@ export function resolvePlzContextForStandortPage(
   return { plz, ort };
 }
 
-/** Eine zentrale WhatsApp-Rufnummer für alle Standorte (nur wa.me, nicht das örtliche Telefon). */
-export const ZENTRALE_WHATSAPP_TEL_HREF = "tel:+4983769769317";
-
-/**
- * Wandelt eine tel:-URL (E.164) in eine WhatsApp-wa.me-Adresse um.
- * z. B. tel:+4975229151686 → https://wa.me/4975229151686
- */
-export function phoneHrefToWhatsAppUrl(phoneHref: string): string {
-  const digits = phoneHref.replace(/^tel:/i, "").replace(/\D/g, "");
-  if (!digits) return "https://wa.me/";
-  return `https://wa.me/${digits}`;
-}
-
-/** Kanonische wa.me-URL zur zentralen WhatsApp-Nummer (für Kontaktseite, Standorte, …). */
-export const ZENTRALE_WHATSAPP_WA_ME_URL = phoneHrefToWhatsAppUrl(ZENTRALE_WHATSAPP_TEL_HREF);
-
-/** WhatsApp-Link: immer die zentrale Nummer; `standort` bleibt in der Signatur für Aufrufer-Klarheit. */
-export function standortWhatsAppUrl(_standort: Standort): string {
-  return ZENTRALE_WHATSAPP_WA_ME_URL;
-}
-
 /** Google-Maps-Karte einbetten (iframe src). Bei `mapsEmbedSrc` am Standort: exakte Karte, sonst Suche nach `address`. */
 export function getStandortMapsEmbedSrc(standort: Standort): string {
   if (standort.mapsEmbedSrc?.trim()) return standort.mapsEmbedSrc.trim();
