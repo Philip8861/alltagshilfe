@@ -62,6 +62,7 @@ export function BookingWizard({ earliestDate, outreachCode }: {
   const [companyAddress, setCompanyAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [trainingAddress, setTrainingAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [separateTrainingAddress, setSeparateTrainingAddress] = useState(false);
+  const [roomHelpOpen, setRoomHelpOpen] = useState(false);
   const [roomOffer, setRoomOffer] = useState<Extract<PublicCourseBookingInput, { format: "onsite" }>>();
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState<BookingSuccess>();
@@ -381,13 +382,26 @@ export function BookingWizard({ earliestDate, outreachCode }: {
             {format === "onsite" && (
               <>
                 <button type="button" className={courseSecondary} aria-expanded={separateTrainingAddress} aria-controls="schulungsadresse"
-                  onClick={() => setSeparateTrainingAddress((value) => !value)}>Abweichende Schulungsadresse</button>
+                  onClick={() => setSeparateTrainingAddress((value) => !value)}>Abweichende Adresse für den Kurs</button>
                 <div id="schulungsadresse" hidden={!separateTrainingAddress}>
                   {separateTrainingAddress && <AddressFields legend="Wo findet die Schulung statt?" prefix="schulung"
                     address={trainingAddress} onChange={setTrainingAddress} field={feedback.field} />}
                 </div>
-                <CourseField label="Schulungsraum (optional)" name="room" maxLength={100}
-                  value={contact.room} onChange={(event) => setContact({ ...contact, room: event.target.value })} {...feedback.field("room")} />
+                <div className="space-y-2">
+                  <CourseField id="buchung-seminarraum" label="Seminarraum (optional)" name="room" maxLength={100}
+                    labelAction={
+                      <button type="button" aria-label="Informationen zum Seminarraum" aria-expanded={roomHelpOpen}
+                        aria-controls="buchung-seminarraum-hinweis" onClick={() => setRoomHelpOpen((open) => !open)}
+                        className="inline-grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[#84bce5] bg-[#eaf5ff] text-sm font-extrabold text-[#075787] hover:bg-[#d9eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#075787]">
+                        <span aria-hidden="true">i</span>
+                      </button>
+                    }
+                    aria-describedby={roomHelpOpen ? "buchung-seminarraum-hinweis" : undefined}
+                    value={contact.room} onChange={(event) => setContact({ ...contact, room: event.target.value })} {...feedback.field("room")} />
+                  <p id="buchung-seminarraum-hinweis" hidden={!roomHelpOpen} className="rounded-lg bg-[#edf6ff] p-3 text-sm text-[#153b55]">
+                    Falls bekannt, geben Sie hier an, in welchem Seminarraum der Kurs stattfindet. Der Raumname erscheint in der Einladung für Ihre Mitarbeitenden.
+                  </p>
+                </div>
               </>
             )}
             <div className="grid gap-3 sm:grid-cols-2">

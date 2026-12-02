@@ -15,15 +15,27 @@ export function CourseFieldError({ error, errorId }: CourseFieldFeedback) {
   return error ? <span id={errorId} className="block text-sm font-semibold text-red-800">{error}</span> : null;
 }
 
-export function CourseField({ label, error, errorId, ...input }: InputHTMLAttributes<HTMLInputElement> & { label: string } & CourseFieldFeedback) {
+export function CourseField({ label, labelAction, error, errorId, ...input }:
+  InputHTMLAttributes<HTMLInputElement> & { label: string; labelAction?: ReactNode } & CourseFieldFeedback) {
+  const control = <input className={courseField + " font-normal"} {...input}
+    aria-invalid={error ? true : input["aria-invalid"]}
+    aria-describedby={[input["aria-describedby"], errorId].filter(Boolean).join(" ") || undefined} />;
   return (
     <div className="grid content-start gap-1.5">
-      <label className="grid gap-1.5 text-sm font-bold text-slate-800">
-        <span>{label}</span>
-        <input className={courseField + " font-normal"} {...input}
-          aria-invalid={error ? true : input["aria-invalid"]}
-          aria-describedby={[input["aria-describedby"], errorId].filter(Boolean).join(" ") || undefined} />
-      </label>
+      {labelAction && input.id ? (
+        <>
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+            <label htmlFor={input.id}>{label}</label>
+            {labelAction}
+          </div>
+          {control}
+        </>
+      ) : (
+        <label className="grid gap-1.5 text-sm font-bold text-slate-800">
+          <span>{label}</span>
+          {control}
+        </label>
+      )}
       <CourseFieldError error={error} errorId={errorId} />
     </div>
   );

@@ -106,7 +106,7 @@ export function CourseManageForm({ course }: { course: EditableBooking }) {
             {format === "onsite" && (
               <>
                 <CourseField label="Adresse des Kursorts" name="address" required maxLength={240} defaultValue={course.address ?? ""} {...feedback.field("address")} />
-                <CourseField label="Schulungsraum (optional)" name="room" maxLength={100} defaultValue={course.room ?? ""} {...feedback.field("room")} />
+                <CourseField label="Seminarraum (optional)" name="room" maxLength={100} defaultValue={course.room ?? ""} {...feedback.field("room")} />
                 <label className="grid gap-1.5 text-sm font-bold text-slate-800 sm:col-span-2">
                   Parkhinweis (optional)
                   <textarea className={courseField + " font-normal"} name="parking" rows={2} maxLength={300} defaultValue={course.parking ?? ""}
