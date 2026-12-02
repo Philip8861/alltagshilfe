@@ -18,7 +18,7 @@ export const COURSE_SIGNATURE_TEXT = [
   closingGreeting, signatureName, signatureCompany, "",
   ...signatureAddress, ...signatureContacts.map(({ text }) => text),
 ].join("\n");
-const courseMailLogo = "https://www.alltagshilfe-sued.de/images/orientierungskurs-logo.png";
+const courseMailLogo = "https://www.alltagshilfe-sued.de/images/orientierungskurs-logo-hd.png";
 
 export function renderCourseSignature(): string {
   return `<p style="margin:0 0 10px;">${escapeHtml(closingGreeting)}</p>
@@ -39,14 +39,14 @@ export function renderCourseLetter(subject: string, content: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0; background-color:#ffffff;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
-    <tr><td align="center" style="padding:16px 10px 24px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8fbfc" style="max-width:630px; border:1px solid #d3e2e8; background-color:#f8fbfc;">
-        <tr><td align="left" style="padding:27px 24px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
+<body style="margin:0; background-color:transparent;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr><td align="center" style="padding:20px 20px 32px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;">
+        <tr><td align="left" style="font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr><td style="padding:0 0 15px; border-bottom:1px solid #0f4f68;">
-              <img src="${courseMailLogo}" alt="${escapeHtml(signatureCompany)}" width="106" height="35" style="display:block; width:106px; height:auto; max-width:100%; border:0;">
+              <img src="${courseMailLogo}" alt="${escapeHtml(signatureCompany)}" width="160" height="53" style="display:block; width:160px; height:auto; max-width:100%; border:0;">
             </td></tr>
             <tr><td style="padding-top:21px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
               ${content}
