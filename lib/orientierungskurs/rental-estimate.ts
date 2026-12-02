@@ -99,7 +99,7 @@ export async function createRoomRentalEstimate(booking: Booking, rental: BookedR
     write("Umsatzsteuer (19 %)", 350, y - 57);
     writeAmount(amounts.vat, y - 57);
   } else {
-    write(pendingVat ? "Umsatzsteuer wird vom Raumvermieter noch bestätigt."
+    write(pendingVat ? "Die Umsatzsteuer wird vor der Einreichung geklärt."
       : "Laut Angabe des Raumvermieters wird keine Umsatzsteuer ausgewiesen.", 58, y - 57);
   }
   page.drawLine({ start: { x: 47, y: y - 70 }, end: { x: 548, y: y - 70 }, thickness: 0.8, color: rule });
@@ -108,7 +108,7 @@ export async function createRoomRentalEstimate(booking: Booking, rental: BookedR
 
   write("Bankverbindung des Raumvermieters", 47, y - 127, 11, bold);
   y = block(["Kreditinstitut  " + rental.bank, "IBAN  " + rental.iban], 47, y - 145, 501);
-  block([pendingVat ? "Vorläufiger Kostenvoranschlag. Die steuerlichen Angaben sind vor der Einreichung zu klären."
+  block([pendingVat ? "Vorläufiger Kostenvoranschlag. Alltagshilfe-Süd klärt die steuerlichen Angaben vor der Einreichung."
     : "Kostenvoranschlag zur Prüfung der Kostenübernahme. Die Abrechnung erfolgt separat."], 47, y - 15, 501);
   pdf.setTitle("Kostenvoranschlag - Raummiete " + reference);
   pdf.setAuthor(singleLine(booking.company));
