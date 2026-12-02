@@ -280,7 +280,7 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
     subject: "Einladung · " + COURSE_TITLE + (includeDateInSubject ?
       " · " + formatDateLongDe(course.slot_date) + ", " + courseTimeLabel(course.slot_time) : ""),
     headline: COURSE_TITLE,
-    message: "Wie lassen sich Beruf und die Pflege eines Angehörigen vereinbaren? In unserem kostenlosen Orientierungskurs erfahren Sie, welche ersten Schritte im Pflegefall helfen und wo Sie Beratung und Entlastung finden.",
+    message: "Beruf und Pflege vereinbaren: Unser kostenloser Orientierungskurs zeigt Ihnen die wichtigsten ersten Schritte, finanzielle Hilfen und passende Entlastungsangebote für Ihren Alltag.",
     rows: courseRows(course),
     afterRows: "Weitere Informationen finden Sie in der Einladung im PDF-Anhang.",
     link: { href: link, label: "Kostenlos zur Teilnahme anmelden" },
