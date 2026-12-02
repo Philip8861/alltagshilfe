@@ -228,6 +228,10 @@ export function sendBookingConfirmation(
 ) {
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
   const { rows, calendarLinks, estimates } = bookingSummary(course, estimate, second);
+  const priceLabels = Array.from(new Set(estimates.map(({ priceLabel }) => priceLabel)));
+  const rentalPrice = estimates.length === 2 && priceLabels.length === 1
+    ? "je " + priceLabels[0]
+    : priceLabels.join(" und ");
   return sendCourseMail(client, {
     to: course.contact_email,
     subject: (second ? "Buchungsbestätigung für zwei Termine" : "Buchungsbestätigung") + " · " + COURSE_TITLE,
@@ -237,8 +241,13 @@ export function sendBookingConfirmation(
     calendarLinks,
     attachments: estimates.map(({ attachment }) => attachment),
     afterRows: [
-      ...(estimates.length === 2 ? ["Die beiden Kostenvoranschläge für die Raummiete finden Sie im Anhang."]
-        : estimate ? ["Den Kostenvoranschlag für die Raummiete über " + estimate.priceLabel + " finden Sie im Anhang."] : []),
+      ...(estimates.length ? [
+        (estimates.length === 2
+          ? "Die beiden Kostenvoranschläge für die Raummiete über " + rentalPrice
+          : "Den Kostenvoranschlag für die Raummiete über " + rentalPrice) + " finden Sie im Anhang.",
+        "Wir leiten " + (estimates.length === 2 ? "die Kostenvoranschläge" : "den Kostenvoranschlag") +
+          " an die Pflegekasse weiter. Sobald die Zahlung der Pflegekasse bei uns eingegangen ist, überweisen wir Ihnen die Raummiete auf das Konto mit der angegebenen IBAN. Sie brauchen nichts weiter zu tun.",
+      ] : []),
       "Wie geht es weiter?",
       second
         ? "Sie erhalten für jeden Termin eine eigene E-Mail zum Weiterleiten. Jede enthält den Anmeldelink und einen Aushang mit QR-Code für den jeweiligen Termin."
