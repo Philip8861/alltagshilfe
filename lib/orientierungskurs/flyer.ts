@@ -129,8 +129,12 @@ export async function createCourseFlyer(
     const panelJoin = Math.min(222, venueBottom - 1) + extraRowHeight;
     page.drawRectangle({ x: 36, y: panelBottom, width: 523.3, height: panelJoin - panelBottom, color: background });
     drawField(50, 214, 495.3, 14);
-    page.drawText(COURSE_WORK_TIME_FIELD + ": " + COURSE_WORK_TIME_LABEL[course.work_time], {
-      x: 54, y: 218, size: 10, font: bold, color: labelColor,
+    const workTimeText = COURSE_WORK_TIME_FIELD + ": " + COURSE_WORK_TIME_LABEL[course.work_time];
+    const workTimeSize = 10;
+    page.drawText(workTimeText, {
+      x: 50 + (495.3 - bold.widthOfTextAtSize(workTimeText, workTimeSize)) / 2,
+      y: 214 + (14 - bold.heightAtSize(workTimeSize, { descender: false })) / 2,
+      size: workTimeSize, font: bold, color: labelColor,
     });
   }
 
