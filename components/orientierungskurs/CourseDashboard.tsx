@@ -10,7 +10,7 @@ import {
   COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, FIRST_COURSE_DATE,
   courseHoliday, courseTimeLabel, earliestCourseDate, validCourseDate, validCourseMonth,
 } from "@/lib/orientierungskurs/slots";
-import { COURSE_STAFF, loadCourseDashboard, type DashboardBooking, type Participant } from "@/lib/orientierungskurs/store";
+import { COURSE_STAFF, loadCourseDashboard, type DashboardBookingWithRental, type Participant } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 import { CourseAccessForm, type CourseProfileOption } from "./CourseAccessForm";
 import { CourseManageForm } from "./CourseManageForm";
@@ -50,7 +50,7 @@ function CourseParticipantList({ title, participants }: { title: string; partici
 }
 
 function CourseDetails({ course, open, origin, today }: {
-  course: DashboardBooking; open: boolean; origin: string | null; today: string;
+  course: DashboardBookingWithRental; open: boolean; origin: string | null; today: string;
 }) {
   const participants = course.orientierungskurs_participants.filter((person) => !person.waitlisted && !person.cancelled_at);
   const waitlist = course.orientierungskurs_participants.filter((person) => person.waitlisted && !person.cancelled_at);
@@ -96,6 +96,25 @@ function CourseDetails({ course, open, origin, today }: {
             </div>
           ))}
         </dl>
+        {course.rent_iban && (
+          <section className="rounded-lg border border-[#d9e8eb] bg-[#f7fafb] p-3">
+            <h3 className="mb-2 font-bold text-[#123947]">Raummiete · Kontodaten (intern)</h3>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <dt className="text-sm font-bold text-slate-600">Zahlungsempfänger</dt>
+                <dd className="break-words">{course.rent_payee ?? "Nicht erfasst"}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-bold text-slate-600">Kreditinstitut</dt>
+                <dd className="break-words">{course.rent_bank}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-bold text-slate-600">IBAN</dt>
+                <dd className="break-all font-mono">{course.rent_iban}</dd>
+              </div>
+            </dl>
+          </section>
+        )}
         {course.teams_sync_pending && <CourseTeamsRetry id={course.id} />}
         <CourseParticipantList title="Bestätigte Teilnehmende" participants={participants} />
         {waitlist.length > 0 && <CourseParticipantList title="Warteliste" participants={waitlist} />}

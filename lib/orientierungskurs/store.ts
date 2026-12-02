@@ -15,7 +15,8 @@ export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted,cancelled_at)";
 const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at,teams_meeting_id,teams_organizer_id,teams_sync_pending";
-const BOOKING_RENTAL_FIELDS = BOOKING_FIELDS + ",rent_iban,rent_bank,rent_vat_treatment,rent_net_cents,booking_group_id";
+const RENTAL_PAYOUT_FIELDS = "rent_payee,rent_iban,rent_bank";
+const BOOKING_RENTAL_FIELDS = `${BOOKING_FIELDS},${RENTAL_PAYOUT_FIELDS},rent_vat_treatment,rent_net_cents,booking_group_id`;
 const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
 export type Booking = CourseSlot & {
@@ -44,11 +45,11 @@ export type Booking = CourseSlot & {
 
 export type Participant = { id: string; first_name: string; last_name: string; email: string; waitlisted: boolean; cancelled_at: string | null };
 export type DashboardBooking = Booking & { orientierungskurs_participants: Participant[] };
+type RentalPayoutFields = { rent_payee: string | null; rent_iban: string | null; rent_bank: string | null };
+export type DashboardBookingWithRental = DashboardBooking & RentalPayoutFields;
 type BookingInput = z.output<typeof courseBookingSchema>;
-type PrivateBooking = Booking & {
+type PrivateBooking = Booking & RentalPayoutFields & {
   booking_group_id: string | null;
-  rent_iban: string | null;
-  rent_bank: string | null;
   rent_vat_treatment: Exclude<RoomRentalVatTreatment, "pending"> | null;
   rent_net_cents: number | null;
 };
@@ -68,20 +69,20 @@ function monthEnd(month: string): string {
   return new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
 }
 
-export async function loadCourseDashboard(client: SupabaseClient, archiveMonth?: string): Promise<DashboardBooking[] | null> {
+export async function loadCourseDashboard(client: SupabaseClient, archiveMonth?: string): Promise<DashboardBookingWithRental[] | null> {
   const pageSize = 500;
-  const bookings: DashboardBooking[] = [];
+  const bookings: DashboardBookingWithRental[] = [];
   for (let offset = 0; ; offset += pageSize) {
-    const query = client.from(COURSE_BOOKINGS).select(DASHBOARD_BOOKING_FIELDS)
+    const query = client.from(COURSE_BOOKINGS).select(`${DASHBOARD_BOOKING_FIELDS},${RENTAL_PAYOUT_FIELDS}`)
       .order("slot_date").order("slot_time").order("id")
       .order("last_name", { referencedTable: COURSE_PARTICIPANTS })
       .order("first_name", { referencedTable: COURSE_PARTICIPANTS });
     const filtered = archiveMonth
       ? query.gte("slot_date", archiveMonth + "-01").lte("slot_date", monthEnd(archiveMonth))
       : query.is("cancelled_at", null);
-    const { data, error } = await filtered.range(offset, offset + pageSize - 1);
+    const { data, error } = await filtered.range(offset, offset + pageSize - 1).returns<DashboardBookingWithRental[]>();
     if (error) return null;
-    bookings.push(...data as DashboardBooking[]);
+    bookings.push(...data);
     if (data.length < pageSize) return bookings;
   }
 }
@@ -193,17 +194,18 @@ export async function saveCourse(
     id: entry.id,
     ...bookingFields(entry),
     booking_group_id: second ? first.id : null,
+    rent_payee: roomRental?.payee ?? null,
     rent_iban: roomRental?.iban ?? null,
     rent_bank: roomRental?.bank ?? null,
     rent_vat_treatment: vatTreatment === "pending" ? null : vatTreatment ?? null,
   }));
 
-  function savedBooking({ rent_iban, rent_bank, rent_vat_treatment, rent_net_cents, ...booking }: PrivateBooking): SavedCourse {
+  function savedBooking({ rent_payee, rent_iban, rent_bank, rent_vat_treatment, rent_net_cents, ...booking }: PrivateBooking): SavedCourse {
     const netCents = rent_net_cents ?? (rent_vat_treatment === "standard" ? LEGACY_ROOM_RENTAL_NET_CENTS_WITH_VAT : ROOM_RENTAL_NET_CENTS);
     return {
       booking,
       roomRental: rent_iban && rent_bank
-        ? { iban: rent_iban, bank: rent_bank, vatTreatment: rent_vat_treatment ?? undefined, netCents } : undefined,
+        ? { payee: rent_payee, iban: rent_iban, bank: rent_bank, vatTreatment: rent_vat_treatment ?? undefined, netCents } : undefined,
     };
   }
 

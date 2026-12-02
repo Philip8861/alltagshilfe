@@ -110,7 +110,11 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   const [confirmationSent, teamNotificationSent] = await Promise.all([
     sendCourseMailOnce(client, (additional ? "booking-group:" : "booking:") + course.id,
       () => sendBookingConfirmation(client, course, estimate, additional)),
-    notifyCourseTeamOfBooking(client, course, origin, estimate, additional),
+    notifyCourseTeamOfBooking(client, course, origin, {
+      estimate,
+      roomRental: result.roomRental,
+      second: additional && { ...additional, roomRental: result.second?.roomRental },
+    }),
   ]);
   const invitationSent = confirmationSent && (await Promise.all(bookings.map(({ booking }) =>
     sendCourseMailOnce(client, "share:" + booking.id,

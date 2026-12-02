@@ -47,6 +47,8 @@ const publicBookingFields = bookingFields.extend({
 });
 const optionalRoom = z.string().trim().max(100).optional();
 export const courseRoomRentalSchema = z.object({
+  payee: z.string().trim().min(1, "Bitte geben Sie den Zahlungsempfänger an.")
+    .max(160, "Bitte geben Sie den Zahlungsempfänger mit höchstens 160 Zeichen an."),
   iban: z.string().max(160, "Bitte prüfen Sie die Anzahl der Zeichen in Ihrer IBAN.").transform(normalizeIban)
     .superRefine((value, context) => {
       const message = roomRentalIbanError(value);

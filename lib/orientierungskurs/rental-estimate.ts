@@ -37,16 +37,19 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 
 export type RoomRentalEstimate = { attachment: SendInternalMailAttachment; priceLabel: string };
 
-export async function createRoomRentalEstimate(booking: Booking, rental: BookedRoomRental): Promise<RoomRentalEstimate> {
+export async function createRoomRentalEstimate(
+  booking: Booking,
+  { bank, netCents, vatTreatment }: Pick<BookedRoomRental, "bank" | "netCents" | "vatTreatment">,
+): Promise<RoomRentalEstimate> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const fontPath = join(process.cwd(), "node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf");
   const regular = await pdf.embedFont(await readFile(fontPath), { subset: true });
   const bold = await pdf.embedFont(await readFile(join(process.cwd(), "node_modules/pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf")), { subset: true });
   let page = pdf.addPage([595.28, 841.89]);
-  const standardVat = rental.vatTreatment === "standard";
-  const pendingVat = !rental.vatTreatment || rental.vatTreatment === "pending";
-  const amounts = roomRentalAmounts(rental.netCents, rental.vatTreatment);
+  const standardVat = vatTreatment === "standard";
+  const pendingVat = !vatTreatment || vatTreatment === "pending";
+  const amounts = roomRentalAmounts(netCents, vatTreatment);
   const write = (text: string, x: number, y: number, size = 11, font = regular) =>
     page.drawText(text, { x, y, size, font, color: ink });
   const writeAmount = (text: string, y: number, size = 11, font = regular) =>
@@ -81,7 +84,7 @@ export async function createRoomRentalEstimate(booking: Booking, rental: BookedR
     booking.address ?? "", booking.room ?? "",
   ], 47, y - 18, 501) - 15;
 
-  if (y < 265) {
+  if (y < 300) {
     page = pdf.addPage([595.28, 841.89]);
     write("Kostenvoranschlag", 47, 756, 29, bold);
     write(reference, 47, 725, 11, bold);
@@ -106,8 +109,11 @@ export async function createRoomRentalEstimate(booking: Booking, rental: BookedR
   write(standardVat ? "Gesamtbetrag brutto" : pendingVat ? "Zwischensumme netto" : "Gesamtbetrag", 350, y - 93, 12, bold);
   writeAmount(amounts.total, y - 93, 12, bold);
 
-  write("Bankverbindung des Raumvermieters", 47, y - 127, 11, bold);
-  y = block(["Kreditinstitut  " + rental.bank, "IBAN  " + rental.iban], 47, y - 145, 501);
+  write("Kontodaten", 47, y - 127, 11, bold);
+  y = block([
+    "Firmenname  " + booking.company,
+    "Kreditinstitut  " + bank,
+  ], 47, y - 145, 501);
   block([pendingVat ? "Vorläufiger Kostenvoranschlag. Alltagshilfe-Süd klärt die steuerlichen Angaben vor der Einreichung."
     : "Kostenvoranschlag zur Prüfung der Kostenübernahme. Die Abrechnung erfolgt separat."], 47, y - 15, 501);
   pdf.setTitle("Kostenvoranschlag - Raummiete " + reference);

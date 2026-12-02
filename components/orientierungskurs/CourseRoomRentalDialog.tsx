@@ -14,14 +14,14 @@ export function CourseRoomRentalDialog({ bothDates, onConfirm, onDismiss }: {
   onDismiss: () => void;
 }) {
   const [renting, setRenting] = useState(false);
-  const [rental, setRental] = useState<CourseRoomRental>({ iban: "", bank: "" });
+  const [rental, setRental] = useState<CourseRoomRental>({ payee: "", iban: "", bank: "" });
   const feedback = useCourseFormFeedback();
 
   function confirmRental(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = courseRoomRentalSchema.safeParse(rental);
     const errors = parsed.success ? {} : courseFieldErrors(parsed.error.issues, {
-      iban: "rentalIban", bank: "rentalBank",
+      payee: "rentalPayee", iban: "rentalIban", bank: "rentalBank",
     });
     if (feedback.check(event.currentTarget, errors) && parsed.success) onConfirm(parsed.data);
   }
@@ -51,7 +51,7 @@ export function CourseRoomRentalDialog({ bothDates, onConfirm, onDismiss }: {
               </div>
               <div>
                 <dt className="font-bold">Ja, Raum vermieten</dt>
-                <dd>Geben Sie im nächsten Schritt Ihre IBAN und Ihr Kreditinstitut an. Wir erstellen den Kostenvoranschlag automatisch und kümmern uns um alles Weitere mit der Pflegekasse. Sobald die Zahlung der Pflegekasse bei uns eingegangen ist, überweisen wir die vereinbarte Raummiete auf Ihr Konto.</dd>
+                <dd>Geben Sie im nächsten Schritt den Zahlungsempfänger, die IBAN und das Kreditinstitut an. Wir erstellen den Kostenvoranschlag automatisch und kümmern uns um alles Weitere mit der Pflegekasse. Sobald die Zahlung der Pflegekasse bei uns eingegangen ist, überweisen wir die vereinbarte Raummiete auf das angegebene Konto.</dd>
               </div>
             </dl>
           </details>

@@ -18,6 +18,7 @@ export function CourseRoomRentalFields({ value, onChange, field, clear }: {
   const [ibanTouched, setIbanTouched] = useState(false);
   const banksId = useId();
   const feedbackId = useId();
+  const payeeHintId = useId();
   useEffect(() => {
     const controller = new AbortController();
     fetch("/data/orientierungskurs-bankleitzahlen.json", { signal: controller.signal })
@@ -44,6 +45,11 @@ export function CourseRoomRentalFields({ value, onChange, field, clear }: {
   return (
     <fieldset className="grid gap-3 rounded-lg border border-[#cfe2e7] p-3">
       <legend className="px-1 font-semibold">Bankverbindung für die Auszahlung</legend>
+      <CourseField label="Zahlungsempfänger" name="rentalPayee" required maxLength={160}
+        aria-describedby={payeeHintId}
+        value={value.payee} onChange={(event) => onChange({ ...value, payee: event.target.value })}
+        {...field("rentalPayee")} />
+      <p id={payeeHintId} className="-mt-2 text-sm text-slate-700">Geben Sie den Namen an, auf den das Konto lautet.</p>
       <CourseField label="IBAN" name="rentalIban" required autoComplete="off" spellCheck={false} value={value.iban}
         error={ibanError} errorId={ibanError ? iban.errorId ?? feedbackId : undefined}
         onBlur={() => setIbanTouched(true)}

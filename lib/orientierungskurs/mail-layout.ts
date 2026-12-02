@@ -9,31 +9,33 @@ const signatureName = "Franz Dirscherl";
 const signatureCompany = "Alltagshilfe-Süd";
 const signatureAddress = ["Hinter den Gärten 10", "87730 Bad Grönenbach"];
 const signatureContacts = [
-  { label: "Telefon ", text: siteConfig.phone, href: siteConfig.phoneHref },
-  { label: "E-Mail ", text: COURSE_CONTACT_EMAIL, href: "mailto:" + COURSE_CONTACT_EMAIL },
-  { label: "", text: "www.alltagshilfe-sued.de", href: "https://www.alltagshilfe-sued.de" },
+  { text: siteConfig.phone, href: siteConfig.phoneHref },
+  { text: COURSE_CONTACT_EMAIL, href: "mailto:" + COURSE_CONTACT_EMAIL },
+  { text: "www.alltagshilfe-sued.de", href: "https://www.alltagshilfe-sued.de" },
 ];
 export const COURSE_SIGNATURE_TEXT = [
   closingGreeting, signatureName, signatureCompany, "",
-  ...signatureAddress, ...signatureContacts.map(({ label, text }) => label + text),
+  ...signatureAddress, ...signatureContacts.map(({ text }) => text),
 ].join("\n");
 export const COURSE_SIGNATURE_LOGO_CID = "signatur-logo@alltagshilfe-sued.de";
 
-export function renderCourseSignature(hasLogo: boolean): string {
+export function renderCourseSignature(): string {
   return `<p style="margin:0 0 10px;">${escapeHtml(closingGreeting)}</p>
-    <p style="margin:0 0 ${hasLogo ? 22 : 12}px;"><strong>${escapeHtml(signatureName)}</strong><br>${escapeHtml(signatureCompany)}</p>
-    ${hasLogo
-      ? `<img src="cid:${COURSE_SIGNATURE_LOGO_CID}" alt="${escapeHtml(signatureCompany)}" width="137" height="46" style="display:block; width:137px; height:auto; max-width:100%; border:0;">`
-      : ""}
+    <p style="margin:0 0 12px;"><strong>${escapeHtml(signatureName)}</strong><br>${escapeHtml(signatureCompany)}</p>
     <p style="margin:12px 0 0; color:#465c63; font-size:14px; line-height:1.6; overflow-wrap:anywhere;">
       ${signatureAddress.map(escapeHtml).join("<br>")}<br>
-      ${signatureContacts.map(({ label, text, href }) =>
-        `${escapeHtml(label)}<a href="${escapeEmailHrefAttr(href)}" style="color:#0f4f68; word-break:break-word;">${escapeHtml(text)}</a>`,
+      ${signatureContacts.map(({ text, href }) =>
+        `<a href="${escapeEmailHrefAttr(href)}" style="color:#0f4f68; word-break:break-word;">${escapeHtml(text)}</a>`,
       ).join("<br>")}
     </p>`;
 }
 
-export function renderCourseLetter(subject: string, content: string): string {
+export function renderCourseLetter(subject: string, content: string, hasLogo: boolean): string {
+  const header = hasLogo
+    ? `<tr><td style="padding:0 0 15px; border-bottom:1px solid #0f4f68;">
+         <img src="cid:${COURSE_SIGNATURE_LOGO_CID}" alt="${escapeHtml(signatureCompany)}" width="106" height="35" style="display:block; width:106px; height:auto; max-width:100%; border:0;">
+       </td></tr>`
+    : "";
   return `<!doctype html>
 <html lang="de">
 <head>
@@ -43,10 +45,15 @@ export function renderCourseLetter(subject: string, content: string): string {
 </head>
 <body style="margin:0; background-color:#ffffff;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
-    <tr><td align="center" style="padding:24px 20px 32px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
-        <tr><td align="left" style="font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
-          ${content}
+    <tr><td align="center" style="padding:16px 10px 24px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8fbfc" style="max-width:630px; border:1px solid #d3e2e8; background-color:#f8fbfc;">
+        <tr><td align="left" style="padding:27px 24px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            ${header}
+            <tr><td style="padding-top:${hasLogo ? 21 : 0}px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
+              ${content}
+            </td></tr>
+          </table>
         </td></tr>
       </table>
     </td></tr>
@@ -70,13 +77,14 @@ export function renderCourseNotification(options: {
   message: string;
   rows: EmailDetailRow[];
   afterRows?: string;
+  closingMessage?: string;
   links?: MailLink[];
   cancellationLink?: MailLink;
   calendarLinks?: MailLink[];
   qrCodeCid?: string;
   signatureHasLogo: boolean;
 }): string {
-  const { subject, headline, message, rows, afterRows, links = [], cancellationLink, calendarLinks, qrCodeCid } = options;
+  const { subject, headline, message, rows, afterRows, closingMessage, links = [], cancellationLink, calendarLinks, qrCodeCid } = options;
   const details = rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed; margin:0 0 20px;">
         ${rows.map(({ label, value }) => `<tr>
@@ -116,5 +124,6 @@ export function renderCourseNotification(options: {
     ${cancellationLink ? `<p style="margin:0 0 18px;">${renderCourseButton(cancellationLink)}</p>` : ""}
     ${qrCode}
     ${calendar}
-    ${renderCourseSignature(options.signatureHasLogo)}`);
+    ${closingMessage ? renderCourseParagraphs(closingMessage) : ""}
+    ${renderCourseSignature()}`, options.signatureHasLogo);
 }
