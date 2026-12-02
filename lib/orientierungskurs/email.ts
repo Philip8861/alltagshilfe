@@ -17,7 +17,7 @@ import { COURSE_SIGNATURE_TEXT, renderCourseNotification, type MailLink } from "
 import { COURSE_DURATION_MINUTES, COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
 import type { OutreachGreeting } from "./outreach";
 import { findParticipantCancellationCode, sendCourseMailOnce, type Booking, type BookingWithWorkTime } from "./store";
-import { COURSE_TITLE } from "./title";
+import { COURSE_SUBTITLE, COURSE_TITLE } from "./title";
 import { COURSE_WORK_TIME_FIELD, COURSE_WORK_TIME_LABEL } from "./work-time";
 
 const COURSE_MAIL_FROM = "Alltagshilfe-Süd <" + COURSE_CONTACT_EMAIL + ">";
@@ -44,7 +44,7 @@ async function sendCourseMail({
 }: CourseMail) {
   const links = link ? [link, ...additionalLinks] : additionalLinks;
   const text = [
-    message, ...rows.map(({ label, value }) => label + ": " + value), afterRows,
+    COURSE_SUBTITLE, message, ...rows.map(({ label, value }) => label + ": " + value), afterRows,
     ...links.map(({ label, href }) => label + ": " + href),
     cancellationLink ? cancellationLink.label + ": " + cancellationLink.href : "",
     calendarLinks.length ? ["Zum Kalender hinzufügen", ...calendarLinks.map(({ label, href }) => label + ": " + href)].join("\n") : "",

@@ -3,6 +3,7 @@ import { WEEKDAY_HEADERS_DE, addMonths, monthLabelDe, ymdToYearMonth } from "@/l
 import { courseMonthDates } from "@/lib/orientierungskurs/slots";
 import type { CourseContactSalutation } from "@/lib/validations/orientierungskurs";
 import type { CourseFieldFeedback } from "./form-feedback";
+import { COURSE_SUBTITLE, COURSE_TITLE } from "@/lib/orientierungskurs/title";
 
 const courseButtonBase = "inline-flex min-h-11 items-center justify-center rounded-xl px-5 py-2.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed";
 export const courseButton = courseButtonBase + " bg-[#F78F2E] font-extrabold text-white enabled:hover:bg-[#F38A26] focus-visible:outline-[#ad4508] disabled:bg-[#FFD7AF]";
@@ -81,6 +82,7 @@ export function CoursePage({ children, title, description }: { children: ReactNo
         {title && (
           <header className="mb-6 sm:mb-8">
             <h1 className="text-3xl font-extrabold tracking-tight text-[#123947] sm:text-5xl">{title}</h1>
+            {title === COURSE_TITLE && <h2 className="mt-3 text-lg font-semibold leading-relaxed text-[#0F4F68] sm:text-xl">{COURSE_SUBTITLE}</h2>}
             {description && <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-700 sm:text-lg">{description}</p>}
           </header>
         )}

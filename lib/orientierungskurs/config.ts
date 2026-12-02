@@ -4,9 +4,9 @@ import { createCourseTeamsMeeting, teamsCourseBookingAvailable, type TeamsMeetin
 export const BOOKING_PATH = "/orientierungskurs";
 export const INFO_APPOINTMENT_PATH = "/orientierungskurs/infogespraech";
 export const COURSE_MATERIAL_BUCKET = "orientierungskurs-material";
-export const COURSE_BROCHURE_FILE = "Orientierungskurs-Was-tun-bei-Pflegebeduerftigkeit.pdf";
+export const COURSE_BROCHURE_FILE = "Orientierungskurs-Was-tun-im-Pflegefall.pdf";
 export const COURSE_BROCHURE_OBJECT = COURSE_BROCHURE_FILE;
-export const COURSE_FLYER_FILE = "Einladung-Orientierungskurs-Was-tun-bei-Pflegebeduerftigkeit.pdf";
+export const COURSE_FLYER_FILE = "Einladung-Orientierungskurs-Was-tun-im-Pflegefall.pdf";
 export const COURSE_FLYER_OBJECT = "Vorlage-" + COURSE_FLYER_FILE;
 export const COURSE_CONTACT_EMAIL = process.env.ORIENTIERUNGSKURS_EMAIL?.trim() || "orientierungskurs@alltagshilfe-sued.de";
 

@@ -1,6 +1,7 @@
 import { escapeEmailHrefAttr, escapeHtml, type EmailDetailRow } from "@/lib/email/branded-html";
 import { siteConfig } from "@/config/site";
 import { COURSE_CONTACT_EMAIL } from "./config";
+import { COURSE_SUBTITLE } from "./title";
 
 export type MailLink = { href: string; label: string };
 
@@ -113,6 +114,7 @@ export function renderCourseNotification(options: {
 
   return renderCourseLetter(subject, `
     <h1 style="margin:0 0 20px; color:#143844; font-size:24px; line-height:1.25;">${escapeHtml(headline)}</h1>
+    <h2 style="margin:0 0 20px; color:#0f4f68; font-size:16px; line-height:1.5; font-weight:normal;">${escapeHtml(COURSE_SUBTITLE)}</h2>
     ${renderCourseParagraphs(message)}
     ${details}
     ${afterRows ? renderCourseParagraphs(afterRows) : ""}

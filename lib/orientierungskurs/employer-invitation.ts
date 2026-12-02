@@ -1,7 +1,7 @@
 import { escapeEmailHrefAttr, escapeHtml } from "@/lib/email/branded-html";
 import { BOOKING_PATH, INFO_APPOINTMENT_PATH } from "./config";
 import { COURSE_SIGNATURE_TEXT, renderCourseButton, renderCourseLetter, renderCourseParagraphs, renderCourseSignature } from "./mail-layout";
-import { COURSE_TITLE } from "./title";
+import { COURSE_SUBTITLE, COURSE_TITLE } from "./title";
 
 const courseLabel = "Kostenlosen Orientierungskurs buchen";
 const infoLabel = "Kostenloses Infogespräch buchen";
@@ -23,11 +23,13 @@ export function buildEmployerInvitation(salutation: string, origin: string, code
     "wir hatten Ihnen unseren kostenlosen Kurs „" + COURSE_TITLE + "“ vorgestellt. Wenn Sie Ihren Mitarbeitenden die Teilnahme ermöglichen möchten, können Sie hier einen Termin buchen.",
   ] : [...message, bookingIntro];
   const text = [
-    salutation, ...paragraphs, courseLabel + ": " + bookingUrl,
+    COURSE_TITLE, COURSE_SUBTITLE, salutation, ...paragraphs, courseLabel + ": " + bookingUrl,
     infoIntro, infoLabel + ": " + infoUrl, followUp,
     COURSE_SIGNATURE_TEXT,
   ].join("\n\n");
   const html = renderCourseLetter(headline, `
+    <h1 style="margin:0 0 12px; color:#143844; font-size:24px; line-height:1.25;">${escapeHtml(COURSE_TITLE)}</h1>
+    <h2 style="margin:0 0 20px; color:#0f4f68; font-size:16px; line-height:1.5; font-weight:normal;">${escapeHtml(COURSE_SUBTITLE)}</h2>
     ${renderCourseParagraphs([salutation, ...paragraphs].join("\n\n"))}
     <p style="margin:0 0 24px;">${renderCourseButton({ href: bookingUrl, label: courseLabel })}</p>
     ${renderCourseParagraphs(infoIntro)}
