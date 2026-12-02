@@ -39,7 +39,7 @@ export type RoomRentalEstimate = { attachment: SendInternalMailAttachment; price
 
 export async function createRoomRentalEstimate(
   booking: Booking,
-  { bank, netCents, vatTreatment }: Pick<BookedRoomRental, "bank" | "netCents" | "vatTreatment">,
+  { netCents, vatTreatment }: Pick<BookedRoomRental, "netCents" | "vatTreatment">,
 ): Promise<RoomRentalEstimate> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
@@ -84,7 +84,7 @@ export async function createRoomRentalEstimate(
     booking.address ?? "", booking.room ?? "",
   ], 47, y - 18, 501) - 15;
 
-  if (y < 300) {
+  if (y < 265) {
     page = pdf.addPage([595.28, 841.89]);
     write("Kostenvoranschlag", 47, 756, 29, bold);
     write(reference, 47, 725, 11, bold);
@@ -109,13 +109,8 @@ export async function createRoomRentalEstimate(
   write(standardVat ? "Gesamtbetrag brutto" : pendingVat ? "Zwischensumme netto" : "Gesamtbetrag", 350, y - 93, 12, bold);
   writeAmount(amounts.total, y - 93, 12, bold);
 
-  write("Kontodaten", 47, y - 127, 11, bold);
-  y = block([
-    "Firmenname  " + booking.company,
-    "Kreditinstitut  " + bank,
-  ], 47, y - 145, 501);
   block([pendingVat ? "Vorläufiger Kostenvoranschlag. Alltagshilfe-Süd klärt die steuerlichen Angaben vor der Einreichung."
-    : "Kostenvoranschlag zur Prüfung der Kostenübernahme. Die Abrechnung erfolgt separat."], 47, y - 15, 501);
+    : "Kostenvoranschlag zur Prüfung der Kostenübernahme. Die Abrechnung erfolgt separat."], 47, y - 127, 501);
   pdf.setTitle("Kostenvoranschlag - Raummiete " + reference);
   pdf.setAuthor(singleLine(booking.company));
   return {

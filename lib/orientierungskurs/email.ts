@@ -12,7 +12,6 @@ import {
 import { buildEmployerInvitation } from "./employer-invitation";
 import { INFO_APPOINTMENT_DURATION_MINUTES, infoAppointmentTimeLabel } from "./info-slots";
 import type { RoomRentalEstimate } from "./rental-estimate";
-import type { CourseRentalPayout } from "./room-rental";
 import type { InfoAppointment } from "./info-store";
 import { COURSE_SIGNATURE_LOGO_CID, COURSE_SIGNATURE_TEXT, renderCourseNotification, type MailLink } from "./mail-layout";
 import { COURSE_DURATION_MINUTES, COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
@@ -127,7 +126,6 @@ function companyRows(course: Booking): EmailDetailRow[] {
 }
 
 type AdditionalBooking = { booking: Booking; estimate?: RoomRentalEstimate };
-type TeamBookingDetails = { estimate?: RoomRentalEstimate; roomRental?: CourseRentalPayout };
 
 function bookingSummary(course: Booking, estimate?: RoomRentalEstimate, second?: AdditionalBooking) {
   const rows = courseRows(course);
@@ -155,24 +153,9 @@ function courseDashboardLink(course: Booking, origin: string, label: string): Ma
 }
 
 export async function notifyCourseTeamOfBooking(
-  client: SupabaseClient, course: Booking, origin: string,
-  { estimate, roomRental, second }: TeamBookingDetails & { second?: AdditionalBooking & TeamBookingDetails } = {},
+  client: SupabaseClient, course: Booking, origin: string, estimate?: RoomRentalEstimate, second?: AdditionalBooking,
 ) {
   const { rows, calendarLinks, estimates } = bookingSummary(course, estimate, second);
-  const rentalRows = [{ estimate, roomRental }, second].flatMap((details, index) => {
-    const prefix = second ? "Termin " + (index + 1) + " · " : "";
-    const result: EmailDetailRow[] = [];
-    if (details?.estimate) result.push({ label: prefix + "Raummiete laut Kostenvoranschlag", value: details.estimate.priceLabel });
-    if (details?.roomRental) {
-      const { payee, bank, iban } = details.roomRental;
-      result.push(
-        { label: prefix + "Zahlungsempfänger", value: payee ?? "Nicht erfasst" },
-        { label: prefix + "Kreditinstitut", value: bank },
-        { label: prefix + "IBAN", value: iban },
-      );
-    }
-    return result;
-  });
   const key = (second ? "book-team-group:" : "book-team:") + course.id + ":";
   const subject = second ? "Neue Buchung für zwei Termine" : course.split_from ? "Folgetermin gebucht" : "Neue Buchung";
   const results = await Promise.all(COURSE_TEAM.map(({ email }) =>
@@ -181,7 +164,11 @@ export async function notifyCourseTeamOfBooking(
       subject: subject + " · " + COURSE_TITLE + " · " + course.company,
       headline: second ? "Zwei Orientierungskurse gebucht" : course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
       message: second ? "Beide Termine sind in der Pflegekursverwaltung erfasst." : "Die Buchung ist in der Pflegekursverwaltung erfasst.",
-      rows: [...rows, ...venueRows(course), ...companyRows(course), ...rentalRows],
+      rows: [...rows, ...venueRows(course), ...companyRows(course),
+        ...[estimate, second?.estimate].flatMap((entry, index) => entry ? [{
+          label: second ? "Raummiete für Termin " + (index + 1) : "Raummiete laut Kostenvoranschlag",
+          value: entry.priceLabel,
+        }] : [])],
       calendarLinks,
       attachments: estimates.map(({ attachment }) => attachment),
       link: courseDashboardLink(course, origin, second ? "Termin 1 öffnen" : "Buchung öffnen"),

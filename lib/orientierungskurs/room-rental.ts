@@ -9,9 +9,8 @@ export const ROOM_RENTAL_SERVICE = "Bestuhlter Seminarraum halbtags";
 export const ROOM_RENTAL_VAT_TREATMENTS = ["standard", "no-display", "pending"] as const;
 
 export type RoomRentalVatTreatment = typeof ROOM_RENTAL_VAT_TREATMENTS[number];
-export type CourseRentalPayout = { iban: string; bank: string; payee: string | null };
-export type BookedRoomRental = CourseRentalPayout & { vatTreatment?: RoomRentalVatTreatment; netCents: number };
-export type CourseRoomRental = Omit<BookedRoomRental, "netCents" | "payee"> & { payee: string };
+export type CourseRoomRental = { payee: string; iban: string; bank: string; vatTreatment?: RoomRentalVatTreatment };
+export type BookedRoomRental = Omit<CourseRoomRental, "payee"> & { payee: string | null; netCents: number };
 
 export function roomRentalAmounts(netCents: number, vatTreatment?: RoomRentalVatTreatment) {
   const vatCents = vatTreatment === "standard" ? Math.round(netCents * ROOM_RENTAL_VAT_PERCENT / 100) : 0;
