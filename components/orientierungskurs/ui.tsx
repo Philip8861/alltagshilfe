@@ -74,14 +74,16 @@ export function CourseFormPrivacy() {
   );
 }
 
-export function CoursePage({ children, title, description }: { children: ReactNode; title: string; description: string }) {
+export function CoursePage({ children, title, description }: { children: ReactNode; title?: string; description?: string }) {
   return (
     <section className="flex-1 bg-[#eff7f8] px-3 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-3xl">
-        <header className="mb-6 sm:mb-8">
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#123947] sm:text-5xl">{title}</h1>
-          <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-700 sm:text-lg">{description}</p>
-        </header>
+        {title && (
+          <header className="mb-6 sm:mb-8">
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#123947] sm:text-5xl">{title}</h1>
+            {description && <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-700 sm:text-lg">{description}</p>}
+          </header>
+        )}
         {children}
       </div>
     </section>

@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { siteConfig } from "@/config/site";
 import { bookOrientationCourse, getCourseAvailability } from "@/lib/actions/orientierungskurs";
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_FORMAT_LABEL, courseHoliday, courseTimeLabel, courseTimesConflict, type CourseFormat } from "@/lib/orientierungskurs/slots";
 import type { CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
+import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
 import { publicCourseBookingSchema, type CoursePostalAddress, type PublicCourseBookingInput } from "@/lib/validations/orientierungskurs";
 import { courseFieldErrors, useCourseFormFeedback, type CourseFieldFeedback } from "./form-feedback";
 import {
-  adjacentMonth, CourseCalendar, CourseField, CourseFieldError, CourseFormPrivacy, CourseHoneypot,
+  adjacentMonth, CourseCalendar, CourseField, CourseFieldError, CourseFormPrivacy, CourseHoneypot, CoursePage,
   courseButton, courseCard, courseSecondary,
 } from "./ui";
 import { CourseDialog } from "./CourseDialog";
@@ -45,8 +47,8 @@ function AddressFields({ legend, prefix, address, onChange, field }: {
   );
 }
 
-export function BookingWizard({ earliestDate, outreachCode }: {
-  earliestDate: string; outreachCode?: string;
+export function BookingWizard({ earliestDate, outreachCode, children }: {
+  earliestDate: string; outreachCode?: string; children?: ReactNode;
 }) {
   const [step, setStep] = useState(0);
   const [format, setFormat] = useState<CourseFormat | null>(null);
@@ -199,39 +201,33 @@ export function BookingWizard({ earliestDate, outreachCode }: {
   }
 
   if (success) {
-    const complete = success.invitationSent && success.confirmationSent && success.teamNotificationSent;
-    const multiple = success.courses.length === 2;
+    const employerEmailsSent = success.invitationSent && success.confirmationSent;
+    const complete = employerEmailsSent && success.teamNotificationSent;
     return (
-      <div className={courseCard + " space-y-4"}>
-        <h2 ref={heading} tabIndex={-1} className="text-2xl font-extrabold text-[#123947]">
-          {multiple ? "Ihre beiden Termine sind gebucht" : "Ihr Termin ist gebucht"}
-        </h2>
-        <ul className="space-y-2">
-          {success.courses.map((course, index) => (
-            <li key={course.url} className="rounded-xl bg-[#edf6f8] p-3">
-              <p className="font-bold">{formatDateLongDe(course.date)} · {courseTimeLabel(course.time)}</p>
-              <a className="block break-all font-bold text-[#0F4F68] underline" href={course.url}>
-                {multiple ? "Anmeldelink für Termin " + (index + 1) + " öffnen" : "Anmeldelink für Mitarbeitende öffnen"}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <p>{complete
-          ? multiple
-            ? "Die gemeinsame Buchungsbestätigung und je eine Einladung pro Termin wurden per E-Mail versendet."
-            : "Die Buchungsbestätigung und die Einladung zum Weiterleiten wurden per E-Mail versendet."
-          : "Die Buchung ist gespeichert. Der E-Mail-Versand ist noch offen. Sie können ihn hier erneut versuchen."}</p>
-        {message && <p role="alert" className="text-sm text-red-800">{message}</p>}
-        {!complete && (
-          <button className={courseButton} type="button" disabled={pending} onClick={() => request.current && submit(request.current)}>
-            {pending ? "Wird versendet …" : "Offene E-Mails erneut versenden"}
-          </button>
-        )}
-      </div>
+      <CoursePage>
+        <div className={courseCard + " space-y-4"}>
+          <h1 ref={heading} tabIndex={-1} className="text-2xl font-extrabold text-[#123947]">
+            {success.multipleDates ? "Vielen Dank, Ihre Kurstermine sind erfolgreich gebucht." : "Vielen Dank, der Kurs ist erfolgreich gebucht."}
+          </h1>
+          <p>{employerEmailsSent ? "Wir haben Ihnen weitere Informationen per E-Mail versendet."
+            : "Der Versand Ihrer Buchungs-E-Mails ist noch offen. Sie können ihn hier erneut versuchen."}</p>
+          <p>
+            Bei weiteren Fragen stehen wir Ihnen gerne zur Verfügung.<br />
+            <a className="font-bold text-[#0F4F68] underline underline-offset-2" href={siteConfig.phoneHref}>{siteConfig.phone}</a>
+          </p>
+          <p>Ihr Team der Alltagshilfe-Süd</p>
+          {message && <p role="alert" className="text-sm text-red-800">{message}</p>}
+          {!complete && (
+            <button className={courseButton} type="button" disabled={pending} onClick={() => request.current && submit(request.current)}>
+              {pending ? "Wird versendet …" : "Offene E-Mails erneut versenden"}
+            </button>
+          )}
+        </div>
+      </CoursePage>
     );
   }
 
-  return (
+  const bookingForm = (
     <div className={courseCard}>
       <ol className="mb-5 grid grid-cols-3 gap-2 border-b border-[#cfe2e7] pb-4" aria-label="Buchungsschritte">
         {steps.map((label, index) => (
@@ -432,5 +428,13 @@ export function BookingWizard({ earliestDate, outreachCode }: {
       )}
       {roomOffer && <CourseRoomRentalDialog bothDates={Boolean(roomOffer.secondSlot)} onConfirm={confirmRoomChoice} onDismiss={() => setRoomOffer(undefined)} />}
     </div>
+  );
+
+  return (
+    <CoursePage title={COURSE_TITLE}
+      description="Wählen Sie einen Termin für Ihre Belegschaft. Nach der Buchung erhalten Sie einen Anmeldelink, einen QR-Code und einen Aushang zum Weitergeben.">
+      {bookingForm}
+      {children}
+    </CoursePage>
   );
 }

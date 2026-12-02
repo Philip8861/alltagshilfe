@@ -68,6 +68,8 @@ export const DEFAULT_OG_IMAGE_PATH = "/images/Startseite_header.webp" as const;
 
 export const siteConfig = {
   name: "Alltagshilfe-Süd",
+  phone: "08334 / 9893330",
+  phoneHref: "tel:+4983349893330",
   description: "Liebevolle Pflegeberatung, Haushaltshilfe und Betreuung aus einer Hand",
   baseUrl,
   locale: "de",

@@ -1,4 +1,5 @@
 import { escapeEmailHrefAttr, escapeHtml, type EmailDetailRow } from "@/lib/email/branded-html";
+import { siteConfig } from "@/config/site";
 import { COURSE_CONTACT_EMAIL } from "./config";
 
 export type MailLink = { href: string; label: string };
@@ -8,7 +9,7 @@ const signatureName = "Franz Dirscherl";
 const signatureCompany = "Alltagshilfe-Süd";
 const signatureAddress = ["Hinter den Gärten 10", "87730 Bad Grönenbach"];
 const signatureContacts = [
-  { label: "Telefon ", text: "08334 / 9893330", href: "tel:+4983349893330" },
+  { label: "Telefon ", text: siteConfig.phone, href: siteConfig.phoneHref },
   { label: "E-Mail ", text: COURSE_CONTACT_EMAIL, href: "mailto:" + COURSE_CONTACT_EMAIL },
   { label: "", text: "www.alltagshilfe-sued.de", href: "https://www.alltagshilfe-sued.de" },
 ];
@@ -20,9 +21,9 @@ export const COURSE_SIGNATURE_LOGO_CID = "signatur-logo@alltagshilfe-sued.de";
 
 export function renderCourseSignature(hasLogo: boolean): string {
   return `<p style="margin:0 0 10px;">${escapeHtml(closingGreeting)}</p>
-    <p style="margin:0 0 12px;"><strong>${escapeHtml(signatureName)}</strong><br>${escapeHtml(signatureCompany)}</p>
+    <p style="margin:0 0 ${hasLogo ? 22 : 12}px;"><strong>${escapeHtml(signatureName)}</strong><br>${escapeHtml(signatureCompany)}</p>
     ${hasLogo
-      ? `<img src="cid:${COURSE_SIGNATURE_LOGO_CID}" alt="${escapeHtml(signatureCompany)}" width="196" height="65" style="display:block; width:196px; height:auto; max-width:100%; border:0;">`
+      ? `<img src="cid:${COURSE_SIGNATURE_LOGO_CID}" alt="${escapeHtml(signatureCompany)}" width="137" height="46" style="display:block; width:137px; height:auto; max-width:100%; border:0;">`
       : ""}
     <p style="margin:12px 0 0; color:#465c63; font-size:14px; line-height:1.6; overflow-wrap:anywhere;">
       ${signatureAddress.map(escapeHtml).join("<br>")}<br>
