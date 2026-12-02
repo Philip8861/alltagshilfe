@@ -251,7 +251,7 @@ export function sendBookingConfirmation(
       "Wie geht es weiter?",
       second
         ? "Sie erhalten für jeden Termin eine eigene E-Mail zum Weiterleiten. Jede enthält den Anmeldelink und einen Aushang mit QR-Code für den jeweiligen Termin."
-        : "In einer zweiten E-Mail erhalten Sie eine Einladung, die Sie direkt an Ihre Mitarbeitenden weiterleiten können. Die PDF im Anhang können Sie auch ausdrucken und aushängen. Interessierte melden sich über den Link oder QR-Code direkt und kostenlos an.",
+        : "In einer separaten E-Mail senden wir Ihnen die Einladung inklusive Anmeldelink sowie ein PDF-Dokument zur direkten Weiterleitung an Ihre Mitarbeitenden. Zudem eignet sich das angehängte PDF ideal zum Ausdrucken und Aushängen vor Ort. Interessierte können sich über den Link oder den integrierten QR-Code direkt und kostenfrei registrieren.",
       "Pro Termin stehen " + COURSE_PARTICIPANT_LIMIT + " Plätze zur Verfügung. Sobald alle Plätze vergeben sind, benachrichtigen wir Sie per E-Mail. Weitere Interessierte können sich auf die Warteliste setzen lassen.",
       ...(course.format === "online" ? ["Bestätigte Teilnehmende erhalten die Meeting-Einladung mit dem Zugangslink drei Tage vor dem Kurs in einer separaten E-Mail."] : []),
       "Etwa eine Woche vor dem Kurs melden wir uns bei Ihnen, um die letzten Details abzustimmen.",
