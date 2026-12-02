@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont } from "pdf-lib";
+import { PDFDocument, PDFRef, PDFString, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_CONTACT_EMAIL } from "./config";
 import { courseTimeLabel } from "./slots";
-import type { Booking } from "./store";
+import type { BookingWithWorkTime } from "./store";
 import { COURSE_TITLE } from "./title";
+import { COURSE_WORK_TIME_FIELD, COURSE_WORK_TIME_LABEL } from "./work-time";
 
 const labelColor = rgb(8 / 255, 73 / 255, 99 / 255);
 const valueColor = rgb(0.07, 0.19, 0.24);
@@ -33,12 +34,12 @@ function venueLines(text: string, font: PDFFont, size: number, width: number): s
 
 export async function createCourseFlyer(
   template: ArrayBuffer,
-  course: Booking,
+  course: BookingWithWorkTime,
   url: string,
   qr: Buffer,
 ): Promise<Buffer> {
   const pdf = await PDFDocument.load(template, { updateMetadata: false });
-  const page = pdf.getPage(0);
+  let page = pdf.getPage(0);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const form = pdf.getForm();
@@ -60,6 +61,7 @@ export async function createCourseFlyer(
     page.drawRectangle({ x, y, width, height, color: fieldFill, borderColor: fieldBorder, borderWidth: 0.55 });
   }
 
+  let venueBottom = 226.9;
   if (course.format === "online") {
     for (const field of [
       { label: "Ort", value: "Online (Zugangslink per E-Mail drei Tage vorher)", x: 50, width: 283 },
@@ -96,10 +98,40 @@ export async function createCourseFlyer(
     if (top - height < 222) {
       page.drawRectangle({ x: 36, y: top - height - 3, width: 523.3, height: height - 13, color: background });
     }
-    drawField(50, top - height, 495.3, height);
+    venueBottom = top - height;
+    drawField(50, venueBottom, 495.3, height);
     lines.forEach((line, index) => page.drawText(line, {
       x: 54, y: top - size - 3 - index * lineHeight, font: venueFont, size, color: valueColor,
     }));
+  }
+
+  if (course.work_time === "yes" || course.work_time === "no") {
+    // Reserve room in the details panel by compacting the top artwork. The signup block stays in place.
+    const source = page;
+    const { width, height } = source.getSize();
+    const signupTop = 206;
+    const artworkBottom = 525;
+    const extraRowHeight = 20;
+    const [signUp, details, artwork] = await pdf.embedPages([source, source, source], [
+      { left: 0, bottom: 0, right: width, top: signupTop },
+      { left: 0, bottom: signupTop, right: width, top: artworkBottom },
+      { left: 0, bottom: artworkBottom, right: width, top: height },
+    ]);
+    page = pdf.addPage([width, height]);
+    page.drawPage(signUp);
+    page.drawPage(details, { y: signupTop + extraRowHeight });
+    page.drawPage(artwork, { y: artworkBottom + extraRowHeight, height: height - artworkBottom - extraRowHeight });
+    for (const reference of source.node.Annots()?.asArray() ?? []) {
+      if (reference instanceof PDFRef) page.node.addAnnot(reference);
+    }
+
+    const panelBottom = 211;
+    const panelJoin = Math.min(222, venueBottom - 1) + extraRowHeight;
+    page.drawRectangle({ x: 36, y: panelBottom, width: 523.3, height: panelJoin - panelBottom, color: background });
+    drawField(50, 214, 495.3, 14);
+    page.drawText(COURSE_WORK_TIME_FIELD + ": " + COURSE_WORK_TIME_LABEL[course.work_time], {
+      x: 54, y: 218, size: 10, font: bold, color: labelColor,
+    });
   }
 
   // Der weiße QR-Platzhalter gehört zum festen Layout dieser Vorlagenversion.
@@ -128,7 +160,7 @@ export async function createCourseFlyer(
     page.node.addAnnot(annotation);
   }
   const attachment = await PDFDocument.create();
-  const [finishedPage] = await attachment.copyPages(pdf, [0]);
+  const [finishedPage] = await attachment.copyPages(pdf, [pdf.getPages().indexOf(page)]);
   attachment.addPage(finishedPage);
   attachment.setTitle("Einladung · " + COURSE_TITLE);
   attachment.setAuthor("Alltagshilfe-Süd");

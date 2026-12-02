@@ -17,7 +17,7 @@ export const COURSE_SIGNATURE_TEXT = [
   closingGreeting, signatureName, signatureCompany, "",
   ...signatureAddress, ...signatureContacts.map(({ text }) => text),
 ].join("\n");
-export const COURSE_SIGNATURE_LOGO_CID = "signatur-logo@alltagshilfe-sued.de";
+const courseMailLogo = "https://www.alltagshilfe-sued.de/images/orientierungskurs-logo.png";
 
 export function renderCourseSignature(): string {
   return `<p style="margin:0 0 10px;">${escapeHtml(closingGreeting)}</p>
@@ -30,12 +30,7 @@ export function renderCourseSignature(): string {
     </p>`;
 }
 
-export function renderCourseLetter(subject: string, content: string, hasLogo: boolean): string {
-  const header = hasLogo
-    ? `<tr><td style="padding:0 0 15px; border-bottom:1px solid #0f4f68;">
-         <img src="cid:${COURSE_SIGNATURE_LOGO_CID}" alt="${escapeHtml(signatureCompany)}" width="106" height="35" style="display:block; width:106px; height:auto; max-width:100%; border:0;">
-       </td></tr>`
-    : "";
+export function renderCourseLetter(subject: string, content: string): string {
   return `<!doctype html>
 <html lang="de">
 <head>
@@ -49,8 +44,10 @@ export function renderCourseLetter(subject: string, content: string, hasLogo: bo
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8fbfc" style="max-width:630px; border:1px solid #d3e2e8; background-color:#f8fbfc;">
         <tr><td align="left" style="padding:27px 24px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-            ${header}
-            <tr><td style="padding-top:${hasLogo ? 21 : 0}px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
+            <tr><td style="padding:0 0 15px; border-bottom:1px solid #0f4f68;">
+              <img src="${courseMailLogo}" alt="${escapeHtml(signatureCompany)}" width="106" height="35" style="display:block; width:106px; height:auto; max-width:100%; border:0;">
+            </td></tr>
+            <tr><td style="padding-top:21px; font-family:Arial, Helvetica, sans-serif; font-size:16px; line-height:1.6; color:#25343c;">
               ${content}
             </td></tr>
           </table>
@@ -82,7 +79,6 @@ export function renderCourseNotification(options: {
   cancellationLink?: MailLink;
   calendarLinks?: MailLink[];
   qrCodeCid?: string;
-  signatureHasLogo: boolean;
 }): string {
   const { subject, headline, message, rows, afterRows, closingMessage, links = [], cancellationLink, calendarLinks, qrCodeCid } = options;
   const details = rows.length
@@ -125,5 +121,5 @@ export function renderCourseNotification(options: {
     ${qrCode}
     ${calendar}
     ${closingMessage ? renderCourseParagraphs(closingMessage) : ""}
-    ${renderCourseSignature()}`, options.signatureHasLogo);
+    ${renderCourseSignature()}`);
 }

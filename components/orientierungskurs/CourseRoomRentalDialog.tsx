@@ -66,7 +66,7 @@ export function CourseRoomRentalDialog({ bothDates, onConfirm, onDismiss }: {
           <CourseRoomRentalFields value={rental} onChange={setRental} field={feedback.field} clear={feedback.clear} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} onClick={() => setRenting(false)}>Zurück zur Frage</button>
-            <button type="submit" className={courseButton}>{bothDates ? "Termine buchen und Raum vermieten" : "Termin buchen und Raum vermieten"}</button>
+            <button type="submit" className={courseButton}>Weiter zur Arbeitszeit-Angabe</button>
           </div>
         </form>
       )}

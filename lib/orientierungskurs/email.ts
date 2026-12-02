@@ -7,42 +7,20 @@ import { buildCalendarLinks } from "./calendar-links";
 import { createCourseFlyer } from "./flyer";
 import {
   BOOKING_PATH, COURSE_BROCHURE_FILE, COURSE_BROCHURE_OBJECT, COURSE_CONTACT_EMAIL, COURSE_FLYER_FILE, COURSE_FLYER_OBJECT,
-  COURSE_MATERIAL_BUCKET, COURSE_SIGNATURE_LOGO_OBJECT, COURSE_TEAM, INFO_APPOINTMENT_ADVISORS, courseSiteOrigin,
+  COURSE_MATERIAL_BUCKET, COURSE_TEAM, INFO_APPOINTMENT_ADVISORS, courseSiteOrigin,
 } from "./config";
 import { buildEmployerInvitation } from "./employer-invitation";
 import { INFO_APPOINTMENT_DURATION_MINUTES, infoAppointmentTimeLabel } from "./info-slots";
 import type { RoomRentalEstimate } from "./rental-estimate";
 import type { InfoAppointment } from "./info-store";
-import { COURSE_SIGNATURE_LOGO_CID, COURSE_SIGNATURE_TEXT, renderCourseNotification, type MailLink } from "./mail-layout";
+import { COURSE_SIGNATURE_TEXT, renderCourseNotification, type MailLink } from "./mail-layout";
 import { COURSE_DURATION_MINUTES, COURSE_FORMAT_LABEL, COURSE_PARTICIPANT_LIMIT, courseTimeLabel } from "./slots";
 import type { OutreachGreeting } from "./outreach";
-import { findParticipantCancellationCode, sendCourseMailOnce, type Booking } from "./store";
+import { findParticipantCancellationCode, sendCourseMailOnce, type Booking, type BookingWithWorkTime } from "./store";
 import { COURSE_TITLE } from "./title";
+import { COURSE_WORK_TIME_FIELD, COURSE_WORK_TIME_LABEL } from "./work-time";
 
 const COURSE_MAIL_FROM = "Alltagshilfe-Süd <" + COURSE_CONTACT_EMAIL + ">";
-const signatureLogos = new WeakMap<SupabaseClient, Promise<SendInternalMailAttachment | undefined>>();
-
-function loadCourseSignatureLogo(client: SupabaseClient) {
-  const pending = signatureLogos.get(client);
-  if (pending) return pending;
-
-  const download = (async () => {
-    try {
-      const { data, error } = await client.storage.from(COURSE_MATERIAL_BUCKET).download(COURSE_SIGNATURE_LOGO_OBJECT);
-      if (data && !error) {
-        return {
-          filename: COURSE_SIGNATURE_LOGO_OBJECT, content: Buffer.from(await data.arrayBuffer()),
-          contentType: "image/png", cid: COURSE_SIGNATURE_LOGO_CID,
-        };
-      }
-    } catch {
-      // Der Versand von Bestätigungen kann mit der Textsignatur fortgesetzt werden.
-    }
-    console.warn("[orientierungskurs] Signaturlogo konnte nicht geladen werden");
-  })();
-  signatureLogos.set(client, download);
-  return download;
-}
 
 type CourseMail = {
   to: string;
@@ -60,11 +38,10 @@ type CourseMail = {
   attachments?: SendInternalMailAttachment[];
 };
 
-async function sendCourseMail(client: SupabaseClient, {
+async function sendCourseMail({
   to, subject, headline, message, afterRows, closingMessage, rows = [], link, additionalLinks = [],
   cancellationLink, calendarLinks = [], qrCodeCid, attachments,
 }: CourseMail) {
-  const logo = await loadCourseSignatureLogo(client);
   const links = link ? [link, ...additionalLinks] : additionalLinks;
   const text = [
     message, ...rows.map(({ label, value }) => label + ": " + value), afterRows,
@@ -75,10 +52,9 @@ async function sendCourseMail(client: SupabaseClient, {
     COURSE_SIGNATURE_TEXT,
   ].filter(Boolean).join("\n\n");
   const result = await sendTransactionalMail({
-    to, from: COURSE_MAIL_FROM, subject, text, attachments: logo ? [...(attachments ?? []), logo] : attachments,
+    to, from: COURSE_MAIL_FROM, subject, text, attachments,
     html: renderCourseNotification({
       subject, headline, message, rows, afterRows, closingMessage, links, cancellationLink, calendarLinks, qrCodeCid,
-      signatureHasLogo: Boolean(logo),
     }),
   });
   return result.ok;
@@ -125,17 +101,19 @@ function companyRows(course: Booking): EmailDetailRow[] {
   ];
 }
 
-type AdditionalBooking = { booking: Booking; estimate?: RoomRentalEstimate };
+type AdditionalBooking = { booking: BookingWithWorkTime; estimate?: RoomRentalEstimate };
 
-function bookingSummary(course: Booking, estimate?: RoomRentalEstimate, second?: AdditionalBooking) {
+function bookingSummary(course: BookingWithWorkTime, estimate?: RoomRentalEstimate, second?: AdditionalBooking) {
   const rows = courseRows(course);
+  const workTime: EmailDetailRow[] = course.work_time
+    ? [{ label: COURSE_WORK_TIME_FIELD, value: COURSE_WORK_TIME_LABEL[course.work_time] }] : [];
   const calendarLinks = courseCalendarLinks(course);
   const estimates = [estimate, second?.estimate].filter((value) => value !== undefined);
-  if (!second) return { rows, calendarLinks, estimates };
+  if (!second) return { rows: [...rows, ...workTime], calendarLinks, estimates };
   const [firstDate, format] = rows;
   const [secondDate] = courseRows(second.booking);
   return {
-    rows: [{ ...firstDate, label: "Termin 1" }, { ...secondDate, label: "Termin 2" }, format],
+    rows: [{ ...firstDate, label: "Termin 1" }, { ...secondDate, label: "Termin 2" }, format, ...workTime],
     calendarLinks: [
       ...calendarLinks.map(({ label, href }) => ({ label: "Termin 1 · " + label, href })),
       ...courseCalendarLinks(second.booking).map(({ label, href }) => ({ label: "Termin 2 · " + label, href })),
@@ -153,13 +131,13 @@ function courseDashboardLink(course: Booking, origin: string, label: string): Ma
 }
 
 export async function notifyCourseTeamOfBooking(
-  client: SupabaseClient, course: Booking, origin: string, estimate?: RoomRentalEstimate, second?: AdditionalBooking,
+  client: SupabaseClient, course: BookingWithWorkTime, origin: string, estimate?: RoomRentalEstimate, second?: AdditionalBooking,
 ) {
   const { rows, calendarLinks, estimates } = bookingSummary(course, estimate, second);
   const key = (second ? "book-team-group:" : "book-team:") + course.id + ":";
   const subject = second ? "Neue Buchung für zwei Termine" : course.split_from ? "Folgetermin gebucht" : "Neue Buchung";
   const results = await Promise.all(COURSE_TEAM.map(({ email }) =>
-    sendCourseMailOnce(client, key + email, () => sendCourseMail(client, {
+    sendCourseMailOnce(client, key + email, () => sendCourseMail({
       to: email,
       subject: subject + " · " + COURSE_TITLE + " · " + course.company,
       headline: second ? "Zwei Orientierungskurse gebucht" : course.split_from ? "Folgetermin gebucht" : "Orientierungskurs gebucht",
@@ -195,7 +173,7 @@ export async function sendCourseInfoAppointmentConfirmations(client: SupabaseCli
     { label: "Rückrufnummer", value: appointment.contact_phone },
   ];
   const confirmations = await Promise.all([
-    sendCourseMailOnce(client, key + ":guest", () => sendCourseMail(client, {
+    sendCourseMailOnce(client, key + ":guest", () => sendCourseMail({
       to: appointment.contact_email,
       subject: "Infogespräch gebucht · " + COURSE_TITLE,
       headline: "Ihr Infogespräch ist gebucht",
@@ -203,7 +181,7 @@ export async function sendCourseInfoAppointmentConfirmations(client: SupabaseCli
       rows,
       calendarLinks,
     })),
-    ...INFO_APPOINTMENT_ADVISORS.map(({ email }) => sendCourseMailOnce(client, key + ":" + email, () => sendCourseMail(client, {
+    ...INFO_APPOINTMENT_ADVISORS.map(({ email }) => sendCourseMailOnce(client, key + ":" + email, () => sendCourseMail({
       to: email,
       subject: "Neues Infogespräch · " + COURSE_TITLE,
       headline: "Infogespräch gebucht",
@@ -226,7 +204,7 @@ function formalGreeting(salutation?: "frau" | "herr" | null, lastName?: string |
 }
 
 export function sendBookingConfirmation(
-  client: SupabaseClient, course: Booking, estimate?: RoomRentalEstimate,
+  course: BookingWithWorkTime, estimate?: RoomRentalEstimate,
   second?: AdditionalBooking,
 ) {
   const greeting = formalGreeting(course.contact_salutation, course.contact_last_name);
@@ -235,7 +213,7 @@ export function sendBookingConfirmation(
   const rentalPrice = estimates.length === 2 && priceLabels.length === 1
     ? "je " + priceLabels[0]
     : priceLabels.join(" und ");
-  return sendCourseMail(client, {
+  return sendCourseMail({
     to: course.contact_email,
     subject: (second ? "Buchungsbestätigung für zwei Termine" : "Buchungsbestätigung") + " · " + COURSE_TITLE,
     headline: second ? "Ihre beiden Kurstermine sind gebucht" : "Ihr Orientierungskurs ist gebucht",
@@ -264,7 +242,7 @@ export function sendBookingConfirmation(
   });
 }
 
-export async function sendShareableInvitation(client: SupabaseClient, course: Booking, link: string, includeDateInSubject = false) {
+export async function sendShareableInvitation(client: SupabaseClient, course: BookingWithWorkTime, link: string, includeDateInSubject = false) {
   const [template, qr] = await Promise.all([
     client.storage.from(COURSE_MATERIAL_BUCKET).download(COURSE_FLYER_OBJECT),
     QRCode.toBuffer(link, { width: 600, margin: 4, errorCorrectionLevel: "M" }),
@@ -275,7 +253,7 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
   }
   const flyer = await createCourseFlyer(await template.data.arrayBuffer(), course, link, qr);
   const cid = "kursanmeldung@alltagshilfe-sued";
-  return sendCourseMail(client, {
+  return sendCourseMail({
     to: course.contact_email,
     subject: "Einladung · " + COURSE_TITLE + (includeDateInSubject ?
       " · " + formatDateLongDe(course.slot_date) + ", " + courseTimeLabel(course.slot_time) : ""),
@@ -292,8 +270,8 @@ export async function sendShareableInvitation(client: SupabaseClient, course: Bo
   });
 }
 
-export function sendCourseFullNotice(client: SupabaseClient, course: Booking) {
-  return sendCourseMail(client, {
+export function sendCourseFullNotice(course: Booking) {
+  return sendCourseMail({
     to: course.contact_email,
     subject: "Ausgebucht · " + COURSE_TITLE,
     headline: "Alle Kursplätze sind vergeben",
@@ -303,8 +281,8 @@ export function sendCourseFullNotice(client: SupabaseClient, course: Booking) {
   });
 }
 
-export function sendCourseTeamFullNotice(client: SupabaseClient, course: Booking, to: string, origin: string) {
-  return sendCourseMail(client, {
+export function sendCourseTeamFullNotice(course: Booking, to: string, origin: string) {
+  return sendCourseMail({
     to,
     subject: "Ausgebucht · " + COURSE_TITLE + " · " + course.company,
     headline: "Zehn Kursplätze sind vergeben",
@@ -317,8 +295,8 @@ export function sendCourseTeamFullNotice(client: SupabaseClient, course: Booking
   });
 }
 
-export function sendCourseWaitlistConfirmation(client: SupabaseClient, course: Booking, to: string, firstName: string) {
-  return sendCourseMail(client, {
+export function sendCourseWaitlistConfirmation(course: Booking, to: string, firstName: string) {
+  return sendCourseMail({
     to,
     subject: "Warteliste · " + COURSE_TITLE,
     headline: "Sie stehen auf der Warteliste",
@@ -339,7 +317,7 @@ export async function sendParticipantConfirmation(client: SupabaseClient, course
   const courseAccess = online
     ? "Die Meeting-Einladung mit dem Zugangslink erhalten Sie drei Tage vor dem Kurs in einer separaten E-Mail."
     : "";
-  return sendCourseMail(client, {
+  return sendCourseMail({
     to,
     subject: "Teilnahme bestätigt · " + COURSE_TITLE + " · " + COURSE_FORMAT_LABEL[course.format],
     headline: "Ihre Teilnahme ist bestätigt",
@@ -363,12 +341,9 @@ export async function sendEmployerInvitation(
   reminder = false,
 ): Promise<"sent" | "failed" | "unconfirmed"> {
   const storage = client.storage.from(COURSE_MATERIAL_BUCKET);
-  const [brochure, logo] = await Promise.all([
-    storage.download(COURSE_BROCHURE_OBJECT),
-    loadCourseSignatureLogo(client),
-  ]);
-  if (!brochure.data || brochure.error || !logo) {
-    console.error("[orientierungskurs] Kursflyer oder Signaturlogo konnte nicht geladen werden");
+  const brochure = await storage.download(COURSE_BROCHURE_OBJECT);
+  if (!brochure.data || brochure.error) {
+    console.error("[orientierungskurs] Kursflyer konnte nicht geladen werden");
     return "failed";
   }
   const salutation = formalGreeting(recipient?.salutation, recipient?.lastName);
@@ -376,15 +351,14 @@ export async function sendEmployerInvitation(
     to, from: COURSE_MAIL_FROM, ...buildEmployerInvitation(salutation, origin, code, reminder),
     attachments: [
       { filename: COURSE_BROCHURE_FILE, content: Buffer.from(await brochure.data.arrayBuffer()), contentType: "application/pdf" },
-      logo,
     ],
   });
   return result.ok ? "sent" : result.deliveryUncertain ? "unconfirmed" : "failed";
 }
 
-export function sendCourseReminderDueNotice(client: SupabaseClient, to: string, contact: string, sentAt: string, origin: string) {
+export function sendCourseReminderDueNotice(to: string, contact: string, sentAt: string, origin: string) {
   const date = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium" }).format(new Date(sentAt));
-  return sendCourseMail(client, {
+  return sendCourseMail({
     to,
     subject: "Pflegekurse · Erinnerung zur Prüfung fällig",
     headline: "Seit 14 Tagen ist keine passende Buchung erfasst",

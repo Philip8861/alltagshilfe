@@ -35,6 +35,6 @@ export function buildEmployerInvitation(salutation: string, origin: string, code
       <a href="${escapeEmailHrefAttr(infoUrl)}" style="color:#0f4f68; font-weight:bold; text-decoration:underline;">${escapeHtml(infoLabel)}</a>
     </p>
     ${renderCourseParagraphs(followUp)}
-    ${renderCourseSignature()}`, true);
+    ${renderCourseSignature()}`);
   return { subject: headline, text, html };
 }

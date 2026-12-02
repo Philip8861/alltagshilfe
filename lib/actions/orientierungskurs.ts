@@ -109,7 +109,7 @@ export async function bookOrientationCourse(input: PublicCourseBookingInput): Pr
   const additional = result.second ? { booking: result.second.booking, estimate: secondEstimate } : undefined;
   const [confirmationSent, teamNotificationSent] = await Promise.all([
     sendCourseMailOnce(client, (additional ? "booking-group:" : "booking:") + course.id,
-      () => sendBookingConfirmation(client, course, estimate, additional)),
+      () => sendBookingConfirmation(course, estimate, additional)),
     notifyCourseTeamOfBooking(client, course, origin, estimate, additional),
   ]);
   const invitationSent = confirmationSent && (await Promise.all(bookings.map(({ booking }) =>
@@ -147,14 +147,14 @@ export async function registerCourseParticipant(input: CourseParticipantInput): 
     const staff = origin ? COURSE_TEAM : [];
     await Promise.all([
       ...(origin ? staff.map(({ email: recipient }) => sendCourseMailOnce(client, "full-team:" + latest.id + ":" + recipient,
-        () => sendCourseTeamFullNotice(client, latest, recipient, origin))) : []),
+        () => sendCourseTeamFullNotice(latest, recipient, origin))) : []),
       ...(!staff.some(({ email }) => email === latest.contact_email)
-        ? [sendCourseMailOnce(client, "full:" + latest.id, () => sendCourseFullNotice(client, latest))] : []),
+        ? [sendCourseMailOnce(client, "full:" + latest.id, () => sendCourseFullNotice(latest))] : []),
     ]);
   };
   const [mailSent] = await Promise.all([
     result === "saved" ? sendCourseMailOnce(client, "participant:" + id, () => sendParticipantConfirmation(client, latest, email, firstName, id)) :
-      result === "waitlisted" ? sendCourseMailOnce(client, "waitlist:" + id, () => sendCourseWaitlistConfirmation(client, latest, email, firstName)) : true,
+      result === "waitlisted" ? sendCourseMailOnce(client, "waitlist:" + id, () => sendCourseWaitlistConfirmation(latest, email, firstName)) : true,
     notifyWhenFull(),
   ]);
   return { ok: true, status, needsMailRetry: !mailSent };

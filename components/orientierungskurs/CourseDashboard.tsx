@@ -11,6 +11,7 @@ import {
   courseHoliday, courseTimeLabel, earliestCourseDate, validCourseDate, validCourseMonth,
 } from "@/lib/orientierungskurs/slots";
 import { COURSE_STAFF, loadCourseDashboard, type DashboardBookingWithRental, type Participant } from "@/lib/orientierungskurs/store";
+import { COURSE_WORK_TIME_FIELD, COURSE_WORK_TIME_LABEL } from "@/lib/orientierungskurs/work-time";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 import { CourseAccessForm, type CourseProfileOption } from "./CourseAccessForm";
 import { CourseManageForm } from "./CourseManageForm";
@@ -88,6 +89,11 @@ function CourseDetails({ course, open, origin, today }: {
         </span>
       </summary>
       <div className="space-y-4 border-t border-[#d9e8eb] px-4 py-4">
+        {course.work_time && (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
+            {COURSE_WORK_TIME_FIELD} <strong>· {COURSE_WORK_TIME_LABEL[course.work_time]}</strong>
+          </p>
+        )}
         <dl className="grid gap-3 sm:grid-cols-2">
           {items.map(([label, value]) => (
             <div key={label} className="min-w-0">

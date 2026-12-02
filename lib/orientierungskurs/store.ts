@@ -8,6 +8,7 @@ import {
 } from "./room-rental";
 import { availableCourseTimes, courseTimesConflict, isCourseWorkday, startsInFuture, type CourseSlot } from "./slots";
 import { deleteCourseTeamsMeeting, moveCourseTeamsMeeting, teamsCourseBookingAvailable } from "./teams";
+import type { CourseWorkTime } from "./work-time";
 
 export const COURSE_BOOKINGS = "orientierungskurs_bookings";
 export const COURSE_PARTICIPANTS = "orientierungskurs_participants";
@@ -15,9 +16,10 @@ export const COURSE_STAFF = "orientierungskurs_staff";
 const MAIL_DELIVERIES = "orientierungskurs_mail_deliveries";
 const PARTICIPANT_EMBED = "orientierungskurs_participants!orientierungskurs_participants_course_id_fkey(id,first_name,last_name,email,waitlisted,cancelled_at)";
 const BOOKING_FIELDS = "id,registration_code,slot_date,slot_time,format,company,company_address,contact_name,contact_salutation,contact_last_name,contact_email,contact_phone,address,room,parking,meeting_url,cancelled_at,split_from,outreach_code,revision,created_at,teams_meeting_id,teams_organizer_id,teams_sync_pending";
+const STAFF_BOOKING_FIELDS = BOOKING_FIELDS + ",work_time";
 const RENTAL_PAYOUT_FIELDS = "rent_payee,rent_iban,rent_bank";
-const BOOKING_RENTAL_FIELDS = `${BOOKING_FIELDS},${RENTAL_PAYOUT_FIELDS},rent_vat_treatment,rent_net_cents,booking_group_id`;
-const DASHBOARD_BOOKING_FIELDS = `${BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
+const BOOKING_RENTAL_FIELDS = `${STAFF_BOOKING_FIELDS},${RENTAL_PAYOUT_FIELDS},rent_vat_treatment,rent_net_cents,booking_group_id`;
+const DASHBOARD_BOOKING_FIELDS = `${STAFF_BOOKING_FIELDS},${PARTICIPANT_EMBED}` as const;
 
 export type Booking = CourseSlot & {
   id: string;
@@ -44,17 +46,18 @@ export type Booking = CourseSlot & {
 };
 
 export type Participant = { id: string; first_name: string; last_name: string; email: string; waitlisted: boolean; cancelled_at: string | null };
-export type DashboardBooking = Booking & { orientierungskurs_participants: Participant[] };
+export type BookingWithWorkTime = Booking & { work_time: CourseWorkTime | null };
+export type DashboardBooking = BookingWithWorkTime & { orientierungskurs_participants: Participant[] };
 type RentalPayoutFields = { rent_payee: string | null; rent_iban: string | null; rent_bank: string | null };
 export type DashboardBookingWithRental = DashboardBooking & RentalPayoutFields;
 type BookingInput = z.output<typeof courseBookingSchema>;
-type PrivateBooking = Booking & RentalPayoutFields & {
+type PrivateBooking = BookingWithWorkTime & RentalPayoutFields & {
   booking_group_id: string | null;
   rent_vat_treatment: Exclude<RoomRentalVatTreatment, "pending"> | null;
   rent_net_cents: number | null;
 };
 type CourseUpdateError = "taken" | "closed" | "online" | "storage" | "stale";
-type SavedCourse = { booking: Booking; roomRental?: BookedRoomRental };
+type SavedCourse = { booking: BookingWithWorkTime; roomRental?: BookedRoomRental };
 type NewCourseResult = SavedCourse & { second?: SavedCourse } | { error: "taken" | "past" | "closed" | "storage" };
 
 export async function loadCourseMonth(client: SupabaseClient, month: string, exceptCourse?: string): Promise<CourseSlot[] | null> {
@@ -177,7 +180,7 @@ export async function findDashboardBooking(client: SupabaseClient, id: string): 
 
 export async function saveCourse(
   client: SupabaseClient,
-  input: BookingInput,
+  input: BookingInput & { workTime: CourseWorkTime },
   outreachCode: string | null,
   roomRental?: CourseRoomRental,
   secondSlot?: Pick<BookingInput, "id" | "date" | "time">,
@@ -193,6 +196,7 @@ export async function saveCourse(
   const fields = inputs.map((entry) => ({
     id: entry.id,
     ...bookingFields(entry),
+    work_time: input.workTime,
     booking_group_id: second ? first.id : null,
     rent_payee: roomRental?.payee ?? null,
     rent_iban: roomRental?.iban ?? null,

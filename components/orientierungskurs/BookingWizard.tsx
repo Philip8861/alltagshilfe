@@ -7,7 +7,8 @@ import { formatDateLongDe } from "@/lib/betrieblich-info-termin/slots";
 import { COURSE_FORMAT_LABEL, courseHoliday, courseTimeLabel, courseTimesConflict, type CourseFormat } from "@/lib/orientierungskurs/slots";
 import type { CourseRoomRental } from "@/lib/orientierungskurs/room-rental";
 import { COURSE_TITLE } from "@/lib/orientierungskurs/title";
-import { publicCourseBookingSchema, type CoursePostalAddress, type PublicCourseBookingInput } from "@/lib/validations/orientierungskurs";
+import { COURSE_WORK_TIME_FIELD, COURSE_WORK_TIME_LABEL, type CourseWorkTime } from "@/lib/orientierungskurs/work-time";
+import { publicCourseBookingDetailsSchema, type CoursePostalAddress, type PublicCourseBookingInput } from "@/lib/validations/orientierungskurs";
 import { courseFieldErrors, useCourseFormFeedback, type CourseFieldFeedback } from "./form-feedback";
 import {
   adjacentMonth, CourseCalendar, CourseField, CourseFieldError, CourseFormPrivacy, CourseHoneypot, CoursePage,
@@ -15,6 +16,7 @@ import {
 } from "./ui";
 import { CourseDialog } from "./CourseDialog";
 import { CourseRoomRentalDialog } from "./CourseRoomRentalDialog";
+import { CourseWorkTimeDialog } from "./CourseWorkTimeDialog";
 
 const steps = ["Kursformat", "Tag und Zeit", "Übersicht und Buchung"];
 const defaultContact = { company: "", firstName: "", lastName: "", email: "", phone: "", room: "" };
@@ -65,11 +67,14 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
   const [trainingAddress, setTrainingAddress] = useState<CoursePostalAddress>(emptyAddress);
   const [separateTrainingAddress, setSeparateTrainingAddress] = useState(false);
   const [roomHelpOpen, setRoomHelpOpen] = useState(false);
-  const [roomOffer, setRoomOffer] = useState<Extract<PublicCourseBookingInput, { format: "onsite" }>>();
+  const [bookingDialog, setBookingDialog] = useState<"rental" | "workTime">();
+  const [roomRental, setRoomRental] = useState<CourseRoomRental>();
+  const [workTime, setWorkTime] = useState<CourseWorkTime>();
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState<BookingSuccess>();
   const [pending, startTransition] = useTransition();
   const heading = useRef<HTMLHeadingElement>(null);
+  const workTimeSummary = useRef<HTMLDivElement>(null);
   const request = useRef<PublicCourseBookingInput | null>(null);
   const focusNext = useRef(false);
   const feedback = useCourseFormFeedback();
@@ -90,6 +95,10 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
   }, [step, firstSlot, success]);
 
   useEffect(() => {
+    if (workTime && !bookingDialog) workTimeSummary.current?.focus();
+  }, [workTime, bookingDialog]);
+
+  useEffect(() => {
     if (step !== 1) return;
     let active = true;
     getCourseAvailability(month).then(
@@ -101,6 +110,10 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
 
   function goTo(target: number) {
     setMessage("");
+    if (step === 2 && target < 2) {
+      setRoomRental(undefined);
+      setWorkTime(undefined);
+    }
     focusNext.current = true;
     setStep(target);
   }
@@ -169,15 +182,18 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
       ...selectedSlots[0], format, website: String(fields.get("website") ?? ""), id: crypto.randomUUID(), outreachCode, companyAddress,
       secondSlot: firstSlot ? { date, time, id: crypto.randomUUID() } : undefined,
       ...(format === "onsite" && {
-        room, trainingAddress: separateTrainingAddress ? trainingAddress : undefined,
+        room, roomRental, trainingAddress: separateTrainingAddress ? trainingAddress : undefined,
       }),
     };
-    const parsed = publicCourseBookingSchema.safeParse(input);
+    const parsed = publicCourseBookingDetailsSchema.safeParse(input);
     const errors = parsed.success ? {} : courseFieldErrors(parsed.error.issues, bookingFieldNames);
     if (!firstName.trim()) errors.firstName = "Bitte geben Sie den Vornamen an.";
     if (!feedback.check(event.currentTarget, errors) || !parsed.success) return;
-    if (parsed.data.format === "onsite") setRoomOffer(parsed.data);
-    else confirmBooking(parsed.data);
+    if (!workTime) {
+      setBookingDialog(parsed.data.format === "onsite" ? "rental" : "workTime");
+      return;
+    }
+    confirmBooking({ ...parsed.data, workTime });
   }
 
   function confirmBooking(input: PublicCourseBookingInput) {
@@ -195,9 +211,8 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
   }
 
   function confirmRoomChoice(rental?: CourseRoomRental) {
-    if (!roomOffer) return;
-    setRoomOffer(undefined);
-    confirmBooking(rental ? { ...roomOffer, roomRental: rental } : roomOffer);
+    setRoomRental(rental);
+    setBookingDialog("workTime");
   }
 
   if (success) {
@@ -343,6 +358,14 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
                 </div>
               ))}
             </dl>
+            {workTime && (
+              <div ref={workTimeSummary} tabIndex={-1}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+                <p>{COURSE_WORK_TIME_FIELD} <strong className="ml-1">{COURSE_WORK_TIME_LABEL[workTime]}</strong></p>
+                <button type="button" className={courseSecondary} disabled={pending}
+                  onClick={() => setBookingDialog("workTime")}>Arbeitszeit-Angabe ändern</button>
+              </div>
+            )}
             {format === "online" && <p className="text-sm text-slate-700">
               Die Meeting-Einladung mit dem Zugangslink wird drei Tage vor dem jeweiligen Kurs per E-Mail verschickt.
             </p>}
@@ -411,7 +434,9 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
           <CourseFormPrivacy />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={courseSecondary} disabled={pending} onClick={() => goTo(1)}>Zurück</button>
-            <button type="submit" className={courseButton} disabled={pending}>{pending ? "Wird gebucht …" : firstSlot ? "Beide Termine buchen" : "Termin buchen"}</button>
+            <button type="submit" className={courseButton} disabled={pending}>
+              {pending ? "Wird gebucht …" : workTime ? firstSlot ? "Beide Termine buchen" : "Termin buchen" : "Weiter zur letzten Angabe"}
+            </button>
           </div>
         </form>
       )}
@@ -426,7 +451,14 @@ export function BookingWizard({ earliestDate, outreachCode, children }: {
           </div>
         </CourseDialog>
       )}
-      {roomOffer && <CourseRoomRentalDialog bothDates={Boolean(roomOffer.secondSlot)} onConfirm={confirmRoomChoice} onDismiss={() => setRoomOffer(undefined)} />}
+      {bookingDialog === "rental" && (
+        <CourseRoomRentalDialog bothDates={Boolean(firstSlot)} onConfirm={confirmRoomChoice} onDismiss={() => setBookingDialog(undefined)} />
+      )}
+      {bookingDialog === "workTime" && (
+        <CourseWorkTimeDialog bothDates={Boolean(firstSlot)} initialValue={workTime}
+          onConfirm={(value) => { setWorkTime(value); setBookingDialog(undefined); }}
+          onDismiss={() => setBookingDialog(undefined)} />
+      )}
     </div>
   );
 

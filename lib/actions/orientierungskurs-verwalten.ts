@@ -11,7 +11,7 @@ import {
 } from "@/lib/orientierungskurs/slots";
 import {
   cancelCourse, findDashboardBooking, loadCourseMonth, moveCourse, sendCourseMailOnce,
-  syncManagedCourseMeeting, updateCourse, type Booking, type Participant,
+  syncManagedCourseMeeting, updateCourse, type BookingWithWorkTime, type Participant,
 } from "@/lib/orientierungskurs/store";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
 import { courseBookingSchema, type CourseBookingInput } from "@/lib/validations/orientierungskurs";
@@ -156,7 +156,7 @@ export async function splitOrientationCourse(input: z.input<typeof splitInput>):
 }
 
 async function deliverFollowupConfirmations(
-  client: NonNullable<ReturnType<typeof createSupabaseServiceRoleClient>>, course: Booking, participants: Participant[],
+  client: NonNullable<ReturnType<typeof createSupabaseServiceRoleClient>>, course: BookingWithWorkTime, participants: Participant[],
 ) {
   const origin = courseSiteOrigin();
   const results = await Promise.all([

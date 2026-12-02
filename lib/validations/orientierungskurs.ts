@@ -3,6 +3,7 @@ import { COURSE_TIMES, courseTimesConflict, validCourseDate } from "@/lib/orient
 import { INFO_APPOINTMENT_TIMES } from "@/lib/orientierungskurs/info-slots";
 import { normalizeIban, roomRentalIbanError } from "@/lib/orientierungskurs/iban";
 import { ROOM_RENTAL_VAT_TREATMENTS } from "@/lib/orientierungskurs/room-rental";
+import { COURSE_WORK_TIME_OPTIONS } from "@/lib/orientierungskurs/work-time";
 
 export const courseEmail = z.string().trim().max(254)
   .email("Bitte geben Sie eine gültige E-Mail-Adresse an.")
@@ -58,7 +59,7 @@ export const courseRoomRentalSchema = z.object({
   vatTreatment: z.enum(ROOM_RENTAL_VAT_TREATMENTS).optional(),
 });
 
-export const publicCourseBookingSchema = z.discriminatedUnion("format", [
+export const publicCourseBookingDetailsSchema = z.discriminatedUnion("format", [
   publicBookingFields.extend({
     format: z.literal("onsite"), trainingAddress: coursePostalAddress.optional(), room: optionalRoom,
     roomRental: courseRoomRentalSchema.optional(),
@@ -69,6 +70,10 @@ export const publicCourseBookingSchema = z.discriminatedUnion("format", [
   path: ["secondSlot"],
   message: "Bitte wählen Sie zwei unterschiedliche Termine mit mindestens einer Stunde Pause zwischen den Kursen.",
 });
+
+export const publicCourseBookingSchema = publicCourseBookingDetailsSchema.and(z.object({
+  workTime: z.enum(COURSE_WORK_TIME_OPTIONS, { message: "Bitte wählen Sie aus, ob die Teilnahme als Arbeitszeit zählt." }),
+}));
 
 export type CoursePostalAddress = z.input<typeof coursePostalAddress>;
 export type PublicCourseBookingInput = z.input<typeof publicCourseBookingSchema>;
