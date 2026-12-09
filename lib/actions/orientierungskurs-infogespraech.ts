@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { isTransactionalSmtpConfigured } from "@/lib/email/internal-smtp";
 import { sendCourseInfoAppointmentConfirmations } from "@/lib/orientierungskurs/email";
-import { INFO_APPOINTMENT_TIMES, isInfoAppointmentBookable } from "@/lib/orientierungskurs/info-slots";
+import { earliestInfoAppointmentDate, INFO_APPOINTMENT_TIMES, isInfoAppointmentBookable, validInfoAppointmentDate } from "@/lib/orientierungskurs/info-slots";
 import { loadInfoSlots, saveInfoAppointment } from "@/lib/orientierungskurs/info-store";
-import { courseMonthDates, earliestCourseDate, validCourseMonth } from "@/lib/orientierungskurs/slots";
+import { courseMonthDates } from "@/lib/orientierungskurs/slots";
 import { rateLimitWithConfig } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/security";
 import { createSupabaseServiceRoleClient } from "@/lib/supabase/service";
@@ -18,7 +18,7 @@ export async function getCourseInfoAvailability(month: string): Promise<
   ErrorResult | { ok: true; times: Record<string, string[]> }
 > {
   const now = new Date();
-  if (typeof month !== "string" || !validCourseMonth(month) || month < earliestCourseDate(now).slice(0, 7)) {
+  if (typeof month !== "string" || !validInfoAppointmentDate(month + "-01") || month < earliestInfoAppointmentDate(now).slice(0, 7)) {
     return { ok: false, message: "Bitte wählen Sie einen aktuellen oder zukünftigen Monat." };
   }
   if (!rateLimitWithConfig("course-info-calendar:" + await getClientIp(), 90, 60_000).success) {

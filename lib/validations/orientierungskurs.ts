@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { COURSE_TIMES, courseTimesConflict, validCourseDate } from "@/lib/orientierungskurs/slots";
-import { INFO_APPOINTMENT_TIMES } from "@/lib/orientierungskurs/info-slots";
+import { INFO_APPOINTMENT_TIMES, validInfoAppointmentDate } from "@/lib/orientierungskurs/info-slots";
 import { normalizeIban, roomRentalIbanError } from "@/lib/orientierungskurs/iban";
 import { ROOM_RENTAL_VAT_TREATMENTS } from "@/lib/orientierungskurs/room-rental";
 import { COURSE_WORK_TIME_OPTIONS } from "@/lib/orientierungskurs/work-time";
@@ -107,7 +107,7 @@ export type CourseParticipantInput = z.input<typeof courseParticipantSchema>;
 
 export const courseInfoAppointmentSchema = z.object({
   id: z.string().uuid(),
-  date: z.string().refine(validCourseDate, "Bitte wählen Sie einen gültigen Tag."),
+  date: z.string().refine(validInfoAppointmentDate, "Bitte wählen Sie einen gültigen Tag."),
   time: z.string().refine((value) => INFO_APPOINTMENT_TIMES.includes(value), "Bitte wählen Sie eine freie Uhrzeit."),
   contactName: requiredText(120, "Bitte geben Sie Ihren Namen an."),
   email: courseEmail,
