@@ -356,7 +356,7 @@ export const standorteByPlz: Standort[] = [
   {
     name: "Standort Engen/Konstanz",
     pageSlug: "engen",
-    heroLocationGeneral: "am Hochrhein, Bodensee und der Region Engen",
+    heroLocationGeneral: "in der Region Engen, am Bodensee, am Hochrhein und im Raum Freiburg",
     address: "Robert-Bosch-Straße 1, 78234 Engen",
     phone: "07733 / 948880",
     phoneHref: "tel:+497733948880",
@@ -364,8 +364,8 @@ export const standorteByPlz: Standort[] = [
     hours: HOURS,
     plzList: data["Engen/Konstanz"] ?? [],
     localIntro: [
-      "Diesen PLZ-Bereich betreut unser Standort in Engen. Von dort aus organisieren wir Haushaltshilfe und Begleitung Richtung Hochrhein und Bodensee – mit klaren Ansprechpartnern und regionaler Erfahrung.",
-      "Für Konstanz, Singen und die umliegenden Orte ist diese Nummer Ihre direkte Verbindung zum Team vor Ort, inklusive Beratung zu Leistungen und nächsten Schritten.",
+      "Diesen PLZ-Bereich betreut unser Standort in Engen. Von dort aus organisieren wir Haushaltshilfe und Begleitung am Hochrhein, am Bodensee und in Freiburg im Breisgau und Umgebung – mit klaren Ansprechpartnern und regionaler Erfahrung.",
+      "Für Freiburg, Konstanz, Singen und die umliegenden Orte ist diese Nummer Ihre direkte Verbindung zum Team vor Ort, inklusive Beratung zu Leistungen und nächsten Schritten.",
     ],
     schemaAddress: {
       streetAddress: "Robert-Bosch-Straße 1",
