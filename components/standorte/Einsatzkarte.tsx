@@ -41,7 +41,7 @@ export function Einsatzkarte() {
             @media (scripting:enabled){[data-ahs-dots="waiting"] .ahs-dot{opacity:0}}
           }
           @media print{.ahs-dot{animation:none!important;opacity:1!important;transform:none!important}}
-          .ahs-pin-symbol{filter:drop-shadow(0 1px 2px #0e404533)}
+          .ahs-pin-symbol{shape-rendering:geometricPrecision}
           .ahs-lands{filter:drop-shadow(0 1px 3px #0c506825) drop-shadow(0 10px 24px #0c50682b)}
           .ahs-towns{font-family:"Nunito Sans",Arial,sans-serif;font-weight:750;letter-spacing:-.26px;paint-order:stroke;stroke-linejoin:round}
           @container (max-width:559px){
@@ -66,11 +66,15 @@ export function Einsatzkarte() {
         {punkte.pins.map(pin=>(
           <g key={pin.id} data-ort={pin.name} transform={"translate("+pair(project(pin.xy))+")"}>
             <g className="ahs-scale">
-              <path className="ahs-pin-symbol" d="M0 0C-3 -5 -13.1 -15 -13.1 -24.2A13.1 13.1 0 1 1 13.1 -24.2C13.1 -15 3 -5 0 0Z" fill="#ff9935" stroke={ink} strokeWidth="3.1" strokeLinejoin="round"/>
-              <circle cy="-24.2" r="4.65" fill="#deeff0" stroke={ink} strokeWidth="3.05"/>
+              <g className="ahs-pin-symbol" fill={ink}>
+                <path stroke="#fafbfc" strokeWidth="3" paintOrder="stroke" d="M0 0C-2 0 -15.5 -13.8 -15.5 -24A15.5 15.5 0 0 1 15.5 -24C15.5 -13.8 2 0 0 0Z"/>
+                <path fill="#ff9935" d="M0 -4.1C-3.1 -7.3 -12.4 -17.3 -12.4 -24A12.4 12.4 0 0 1 12.4 -24C12.4 -17.3 3.1 -7.3 0 -4.1Z"/>
+                <circle cy="-24" r="6.65"/>
+                <circle cy="-24" r="3.85" fill="#fafbfc"/>
+              </g>
               {(["wide","small"] as const).map(size=>(
-                <text key={size} className={"ahs-towns ahs-"+size} x={pin[size][0]} y={pin[size][1]} fill={ink} stroke="#fff" strokeWidth="4" textAnchor="middle" fontSize={size==="wide"?15:18}>
-                  {pin.name}{pin.id==="allgaeu"&&size==="wide"&&<tspan x={pin[size][0]} dy="15" fontSize="12" fontWeight="600">(Allgäu)</tspan>}
+                <text key={size} className={"ahs-towns ahs-"+size} x={pin[size][0]} y={pin[size][1]} fill={ink} stroke="#fff" strokeWidth="5" textAnchor={pin.id==="allgaeu"?"start":"middle"} fontSize={size==="wide"?15:18}>
+                  {pin.name}{pin.id==="allgaeu"&&size==="wide"&&<tspan x={pin[size][0]+56} textAnchor="middle" dy="15" fontSize="12" fontWeight="600">(Allgäu)</tspan>}
                 </text>
               ))}
             </g>
