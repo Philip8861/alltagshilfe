@@ -69,11 +69,11 @@ export function StandortSuche() {
 
   return (
     <>
-      <div className="w-full rounded-2xl border border-[#0F4F68]/15 bg-[#F2F9FA] p-11 sm:p-[3.3rem] lg:p-[2.75rem] xl:p-[3.3rem]">
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:gap-10">
-          <div className="flex items-center gap-5 lg:max-w-[min(100%,26rem)] lg:shrink-0">
+      <div className="w-full rounded-2xl border border-[#0F4F68]/15 bg-[#F2F9FA] p-6 sm:p-8 lg:p-8">
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center gap-5 ">
             <span
-              className="flex h-[4.4rem] w-[4.4rem] shrink-0 items-center justify-center rounded-xl bg-[#0F4F68] text-white"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#0F4F68] text-white"
               aria-hidden
             >
               <svg className="h-8 w-8" viewBox="0 0 24 24" fill="currentColor">
@@ -81,10 +81,10 @@ export function StandortSuche() {
               </svg>
             </span>
             <div className="min-w-0">
-              <h2 className="text-[1.65rem] font-bold leading-snug text-[#0F4F68] sm:text-[1.75rem]">
+              <h2 className="text-2xl font-bold leading-snug text-[#0F4F68] sm:text-[1.75rem]">
                 Standort suchen
               </h2>
-              <p className="mt-1.5 text-[1.125rem] leading-snug text-neutral-600 sm:text-xl">
+              <p className="mt-1.5 text-base leading-snug text-neutral-600 sm:text-lg">
                 Postleitzahl eingeben – wir zeigen Ihren Ansprechpartner.
               </p>
             </div>
@@ -108,14 +108,14 @@ export function StandortSuche() {
                 setError(null);
               }}
               onKeyDown={handleKeyDown}
-              className="min-h-[3.3rem] w-full flex-1 rounded-xl border border-[#0F4F68]/25 bg-white px-[1.1rem] py-[1.1rem] text-[1.125rem] text-neutral-900 placeholder-neutral-400 focus:border-[#0F4F68] focus:outline-none focus:ring-2 focus:ring-[#0F4F68]/20 sm:px-6 sm:text-lg"
+              className="min-h-[3.3rem] min-w-0 w-full flex-1 rounded-xl border border-[#0F4F68]/25 bg-white px-[1.1rem] py-[1.1rem] text-[1.125rem] text-neutral-900 placeholder-neutral-400 focus:border-[#0F4F68] focus:outline-none focus:ring-2 focus:ring-[#0F4F68]/20 sm:px-6 sm:text-lg"
               aria-invalid={!!error}
               aria-describedby={error ? "standort-plz-error" : undefined}
             />
             <button
               type="button"
               onClick={handleSearch}
-              className="flex min-h-[3.3rem] w-full shrink-0 items-center justify-center rounded-xl bg-[#0F4F68] px-8 py-[1.1rem] text-[1.125rem] font-semibold text-white transition-colors hover:bg-[#0c3d52] focus:outline-none focus:ring-2 focus:ring-[#0F4F68] focus:ring-offset-2 focus:ring-offset-[#F2F9FA] sm:w-auto sm:px-10 sm:text-lg"
+              className="flex min-h-[3.3rem] w-full shrink-0 items-center justify-center rounded-xl bg-[#0F4F68] px-8 py-[1.1rem] text-[1.125rem] font-semibold text-white transition-colors hover:bg-[#0c3d52] focus:outline-none focus:ring-2 focus:ring-[#0F4F68] focus:ring-offset-2 focus:ring-offset-[#F2F9FA] sm:w-auto sm:px-6 sm:text-lg"
             >
               Suchen
             </button>
