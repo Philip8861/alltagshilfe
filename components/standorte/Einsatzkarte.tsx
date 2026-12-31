@@ -66,10 +66,8 @@ export function Einsatzkarte() {
         {punkte.pins.map(pin=>(
           <g key={pin.id} data-ort={pin.name} transform={"translate("+pair(project(pin.xy))+")"}>
             <g className="ahs-scale">
-              <circle r="5" fill="#fff"/>
               <path className="ahs-pin-symbol" d="M0 0C-3 -5 -13.1 -15 -13.1 -24.2A13.1 13.1 0 1 1 13.1 -24.2C13.1 -15 3 -5 0 0Z" fill="#ff9935" stroke={ink} strokeWidth="3.1" strokeLinejoin="round"/>
               <circle cy="-24.2" r="4.65" fill="#deeff0" stroke={ink} strokeWidth="3.05"/>
-              <circle r="3.35" fill={ink} stroke="#fff" strokeWidth="1.45"/>
               {(["wide","small"] as const).map(size=>(
                 <text key={size} className={"ahs-towns ahs-"+size} x={pin[size][0]} y={pin[size][1]} fill={ink} stroke="#fff" strokeWidth="4" textAnchor="middle" fontSize={size==="wide"?15:18}>
                   {pin.name}{pin.id==="allgaeu"&&size==="wide"&&<tspan x={pin[size][0]} dy="15" fontSize="12" fontWeight="600">(Allgäu)</tspan>}
